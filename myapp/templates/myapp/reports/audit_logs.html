@@ -1,0 +1,88 @@
+{% extends "myapp/base.html" %}
+{% load static %}
+
+{% block title %}Audit Trail{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'myapp/css/reports.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h1 class="h4 mb-1">System Audit Trail</h1>
+        <p class="text-muted small mb-0">Track administrative actions, threshold changes, and workflow events</p>
+    </div>
+    <div>
+        <a href="{% url 'reports_analytics' %}" class="btn btn-sm btn-outline-secondary">Analytics</a>
+    </div>
+</div>
+
+{% if role_code == 'ROLE_HOSPITAL_ADMIN' or role_code == 'ROLE_ADMIN' %}
+<div class="card ms-card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            {% if show_facility_filter %}
+            <div class="col-12 col-md-5">
+                <label class="form-label small fw-semibold">Facility</label>
+                <select name="facility" class="form-select form-select-sm">
+                    <option value="">All Facilities</option>
+                    {% for h in hospitals %}
+                    <option value="{{ h.pk }}" {% if selected_facility|stringformat:"s" == h.pk|stringformat:"s" %}selected{% endif %}>{{ h.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold">Action</label>
+                <input type="text" name="action" value="{{ action_filter }}" class="form-control form-control-sm" placeholder="e.g., UPDATE_REORDER_LEVEL">
+            </div>
+            <div class="col-12 col-md-3">
+                <button type="submit" class="btn btn-sm ms-btn-medical w-100">Filter</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card ms-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Timestamp</th>
+                    <th>User</th>
+                    <th>Facility</th>
+                    <th>Action</th>
+                    <th>Entity</th>
+                    <th>Details</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in audit_logs %}
+                <tr>
+                    <td class="small">{{ log.timestamp|date:"d M Y H:i:s" }}</td>
+                    <td class="small">{{ log.user.get_full_name|default:log.user.username|default:"System" }}</td>
+                    <td class="small">{{ log.hospital.name|default:"Network" }}</td>
+                    <td><span class="badge text-bg-secondary">{{ log.action }}</span></td>
+                    <td class="small">{{ log.entity_name }}{% if log.entity_id %} #{{ log.entity_id }}{% endif %}</td>
+                    <td class="small">{{ log.description }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">No audit log entries found.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="alert alert-warning">
+    Audit logs are restricted to Hospital Administrators and System Administrators.
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'myapp/js/reports.js' %}"></script>
+{% endblock %}

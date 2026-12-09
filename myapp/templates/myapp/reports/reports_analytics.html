@@ -1,255 +1,254 @@
 ﻿{% extends "myapp/base.html" %}
 {% load static %}
 
-{% block title %}Reports, Movements & Logs{% endblock %}
+{% block title %}Reports &amp; Analytics{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'myapp/css/reports.css' %}">
 {% endblock %}
 
 {% block content %}
-{% with role_code=user.role.role_code|default:'' %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <div>
-        <h1 class="h4 mb-1">Reports, Stock Movements &amp; Audit Records</h1>
-        <p class="text-muted small mb-0">Traceable stock ledger entries, notifications, and governance audit logs</p>
+        {% if role_code == 'ROLE_WAREHOUSE' %}
+        <h1 class="h4 mb-1">Warehouse Stock &amp; Fulfillment Analytics</h1>
+        <p class="text-muted small mb-0">Stock balances, expiry exposure, and requisition/transfer activity for your warehouse</p>
+        {% else %}
+        <h1 class="h4 mb-1">Network Reports &amp; Analytics</h1>
+        <p class="text-muted small mb-0">Cross-facility inventory health, expiry risk, and distribution status</p>
+        {% endif %}
     </div>
     <div class="d-flex flex-wrap gap-2">
-        <a href="{% url 'stock_movements' %}" class="btn btn-sm btn-outline-primary">Movements</a>
-        <a href="{% url 'notifications' %}" class="btn btn-sm btn-outline-secondary">Notifications</a>
-        {% if role_code in 'ROLE_ADMIN,ROLE_HOSPITAL_ADMIN' %}
-        <a href="{% url 'audit_logs' %}" class="btn btn-sm ms-btn-medical">Audit Logs</a>
+        <a href="{% url 'stock_movements' %}" class="btn btn-sm btn-outline-secondary">Stock Movements</a>
+        {% if role_code == 'ROLE_HOSPITAL_ADMIN' or role_code == 'ROLE_ADMIN' %}
+        <a href="{% url 'audit_logs' %}" class="btn btn-sm btn-outline-primary">Audit Trail</a>
         {% endif %}
     </div>
 </div>
 
-{% if movements is not None %}
+{% if show_facility_filter %}
+<div class="card ms-card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-semibold">Facility</label>
+                <select name="facility" class="form-select form-select-sm">
+                    <option value="">All Facilities</option>
+                    {% for h in hospitals %}
+                    <option value="{{ h.pk }}" {% if selected_facility|stringformat:"s" == h.pk|stringformat:"s" %}selected{% endif %}>{{ h.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
+                <button type="submit" class="btn btn-sm ms-btn-medical w-100">Apply Filter</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card ms-card h-100">
+            <div class="card-body">
+                <div class="text-muted small">On-Hand Units</div>
+                <div class="h5 mb-0 mt-1">{{ total_on_hand }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card ms-card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Reserved Units</div>
+                <div class="h5 mb-0 mt-1">{{ total_reserved }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card ms-card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Low Stock Lines</div>
+                <div class="h5 mb-0 mt-1">{{ low_stock_count }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card ms-card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Expiring Within 60d</div>
+                <div class="h5 mb-0 mt-1">{{ expiring_soon_count }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="row g-4 mb-4">
     <div class="col-12 col-lg-6">
         <div class="card ms-card h-100">
             <div class="card-header bg-white py-3">
-                <h2 class="h6 mb-0">Net Quantity by Movement Type</h2>
+                <h2 class="h6 mb-0">Requisitions by Status</h2>
             </div>
-            <div class="card-body">
-                <div style="position: relative; height: 260px;">
-                    <canvas id="msMovementTypeChart"></canvas>
-                </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Status</th>
+                            <th>Count</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in request_status_summary %}
+                        <tr>
+                            <td><span class="badge text-bg-secondary">{{ row.status }}</span></td>
+                            <td class="fw-semibold">{{ row.total }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="2" class="text-center text-muted py-3">No requisition records.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
+
     <div class="col-12 col-lg-6">
         <div class="card ms-card h-100">
             <div class="card-header bg-white py-3">
-                <h2 class="h6 mb-0">Post-Movement Balance Trend</h2>
+                <h2 class="h6 mb-0">Transfers by Status</h2>
             </div>
-            <div class="card-body">
-                <div style="position: relative; height: 260px;">
-                    <canvas id="msBalanceTrendChart"></canvas>
-                </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Status</th>
+                            <th>Count</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in transfer_status_summary %}
+                        <tr>
+                            <td><span class="badge text-bg-secondary">{{ row.transfer_status }}</span></td>
+                            <td class="fw-semibold">{{ row.total }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="2" class="text-center text-muted py-3">No transfer records.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
 </div>
 
-<div class="card ms-card mb-4">
-    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
-        <h2 class="h6 mb-0">Stock Movement Ledger</h2>
-        <form method="get" class="d-flex gap-2">
-            <select name="movement_type" class="form-select form-select-sm" aria-label="Filter by movement type">
-                <option value="">All Movement Types</option>
-                {% for code, label in movement_types %}
-                <option value="{{ code }}" {% if selected_movement_type == code %}selected{% endif %}>{{ label }}</option>
-                {% endfor %}
-            </select>
-            <button type="submit" class="btn btn-sm btn-primary">Filter</button>
-        </form>
-    </div>
-    <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0" id="msMovementsTable">
-            <thead class="table-light">
-                <tr>
-                    <th>Timestamp</th>
-                    <th>Facility</th>
-                    <th>Commodity</th>
-                    <th>Type</th>
-                    <th class="text-end">Change</th>
-                    <th class="text-end">Balance After</th>
-                    <th>Reference</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for mv in movements %}
-                <tr
-                    data-movement-type="{{ mv.get_movement_type_display }}"
-                    data-quantity-change="{{ mv.quantity_change }}"
-                    data-balance-after="{{ mv.balance_after }}"
-                    data-ref-label="{{ mv.reference_code|default:mv.commodity.name }}"
-                >
-                    <td class="small text-muted">{{ mv.created_at|date:"d M Y H:i" }}</td>
-                    <td>{{ mv.hospital.name }}</td>
-                    <td>
-                        <div class="fw-semibold">{{ mv.commodity.name }}</div>
-                        <div class="small text-muted">{{ mv.commodity.commodity_code }}</div>
-                    </td>
-                    <td class="small">{{ mv.get_movement_type_display }}</td>
-                    <td class="text-end fw-semibold {% if mv.quantity_change > 0 %}text-success{% elif mv.quantity_change < 0 %}text-danger{% endif %}">
-                        {% if mv.quantity_change > 0 %}+{% endif %}{{ mv.quantity_change }}
-                    </td>
-                    <td class="text-end">{{ mv.balance_after }}</td>
-                    <td class="small">{{ mv.reference_code }}</td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="7" class="text-center text-muted py-4">No stock movements recorded.</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-{% endif %}
-
-{% if notifications is not None %}
-<div class="card ms-card mb-4">
-    <div class="card-header bg-white py-3">
-        <h2 class="h6 mb-0">Notifications</h2>
-    </div>
-    <div class="list-group list-group-flush">
-        {% for notif in notifications %}
-        <div class="list-group-item d-flex justify-content-between align-items-start gap-2">
-            <div>
-                <div class="fw-semibold small">{{ notif.title }}</div>
-                <div class="text-muted small">{{ notif.message }}</div>
-                <div class="text-muted small mt-1">{{ notif.created_at|date:"d M Y H:i" }}</div>
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-6">
+        <div class="card ms-card h-100">
+            <div class="card-header bg-white py-3">
+                <h2 class="h6 mb-0">Low Stock Commodities</h2>
             </div>
-            {% if not notif.is_read %}
-            <form method="post" action="{% url 'mark_notification_read' notif.pk %}">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-secondary">Mark Read</button>
-            </form>
-            {% else %}
-            <span class="badge bg-light text-muted border">Read</span>
-            {% endif %}
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Commodity</th>
+                            <th>Facility</th>
+                            <th>On Hand</th>
+                            <th>Reorder</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in low_stock_items %}
+                        <tr>
+                            <td class="fw-semibold">{{ item.commodity.name }}</td>
+                            <td>{{ item.hospital.name }}</td>
+                            <td>{{ item.quantity_on_hand }}</td>
+                            <td>{{ item.reorder_level }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="text-center text-muted py-3">No low stock alerts.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </div>
-        {% empty %}
-        <div class="list-group-item text-muted small py-4 text-center">No notifications available.</div>
-        {% endfor %}
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="card ms-card h-100">
+            <div class="card-header bg-white py-3">
+                <h2 class="h6 mb-0">Batches Expiring Within 60 Days</h2>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Batch</th>
+                            <th>Commodity</th>
+                            <th>Facility</th>
+                            <th>Expiry</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for batch in expiring_batches %}
+                        <tr>
+                            <td class="small fw-semibold">{{ batch.batch_id }}</td>
+                            <td>{{ batch.commodity.name }}</td>
+                            <td>{{ batch.hospital.name }}</td>
+                            <td>{{ batch.expiry_date|date:"d M Y" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="text-center text-muted py-3">No batches expiring within 60 days.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
 </div>
-{% endif %}
 
-{% if audit_logs is not None and role_code in 'ROLE_ADMIN,ROLE_HOSPITAL_ADMIN' %}
 <div class="card ms-card">
     <div class="card-header bg-white py-3">
-        <h2 class="h6 mb-0">Audit Logs</h2>
+        <h2 class="h6 mb-0">Recent Stock Movements</h2>
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr>
-                    <th>Timestamp</th>
-                    <th>User</th>
+                    <th>Movement</th>
+                    <th>Commodity</th>
                     <th>Facility</th>
-                    <th>Action</th>
-                    <th>Entity</th>
-                    <th>Description</th>
+                    <th>Quantity</th>
+                    <th>Recorded</th>
                 </tr>
             </thead>
             <tbody>
-                {% for log in audit_logs %}
+                {% for mv in recent_movements %}
                 <tr>
-                    <td class="small text-muted">{{ log.created_at|date:"d M Y H:i" }}</td>
-                    <td class="small">{{ log.user.username|default:"System" }}</td>
-                    <td class="small">{{ log.hospital.name|default:"-" }}</td>
-                    <td class="small fw-semibold">{{ log.action }}</td>
-                    <td class="small">{{ log.entity_name }} #{{ log.entity_id }}</td>
-                    <td class="small">{{ log.description }}</td>
+                    <td><span class="badge text-bg-light border text-dark">{{ mv.movement_type }}</span></td>
+                    <td class="fw-semibold">{{ mv.commodity.name }}</td>
+                    <td>{{ mv.hospital.name }}</td>
+                    <td>{{ mv.quantity }}</td>
+                    <td class="small text-muted">{{ mv.created_at|date:"d M Y H:i" }}</td>
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="6" class="text-center text-muted py-4">No audit logs found.</td>
+                    <td colspan="5" class="text-center text-muted py-4">No recent stock movements.</td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 </div>
-{% endif %}
-{% endwith %}
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="{% static 'myapp/js/reports.js' %}"></script>
-<script>
-document.addEventListener("DOMContentLoaded", function () {
-    if (typeof Chart === "undefined") return;
-
-    const rows = Array.from(document.querySelectorAll("#msMovementsTable tbody tr[data-movement-type]"));
-    if (!rows.length) return;
-
-    const typeCanvas = document.getElementById("msMovementTypeChart");
-    const trendCanvas = document.getElementById("msBalanceTrendChart");
-
-    const totalsByType = new Map();
-    const chronologicalRows = rows.slice().reverse();
-
-    rows.forEach((row) => {
-        const typeLabel = row.dataset.movementType || "Other";
-        const delta = parseFloat(row.dataset.quantityChange || "0") || 0;
-        totalsByType.set(typeLabel, (totalsByType.get(typeLabel) || 0) + delta);
-    });
-
-    if (typeCanvas) {
-        const labels = Array.from(totalsByType.keys());
-        const values = Array.from(totalsByType.values());
-        new Chart(typeCanvas, {
-            type: "bar",
-            data: {
-                labels: labels,
-                datasets: [{
-                    label: "Net Quantity Change",
-                    data: values,
-                    backgroundColor: values.map((v) => (v >= 0 ? "rgba(25, 135, 84, 0.72)" : "rgba(220, 53, 69, 0.72)")),
-                    borderColor: values.map((v) => (v >= 0 ? "rgb(25, 135, 84)" : "rgb(220, 53, 69)")),
-                    borderWidth: 1,
-                    borderRadius: 4
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: { y: { beginAtZero: true } }
-            }
-        });
-    }
-
-    if (trendCanvas) {
-        const trendLabels = chronologicalRows.map((r, idx) => r.dataset.refLabel || `#${idx + 1}`);
-        const balanceSeries = chronologicalRows.map((r) => parseFloat(r.dataset.balanceAfter || "0") || 0);
-        new Chart(trendCanvas, {
-            type: "line",
-            data: {
-                labels: trendLabels,
-                datasets: [{
-                    label: "Balance After Movement",
-                    data: balanceSeries,
-                    borderColor: "rgb(13, 110, 253)",
-                    backgroundColor: "rgba(13, 110, 253, 0.14)",
-                    fill: true,
-                    tension: 0.25,
-                    pointRadius: 3
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: { y: { beginAtZero: true } }
-            }
-        });
-    }
-});
-</script>
 {% endblock %}

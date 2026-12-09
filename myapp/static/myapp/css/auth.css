@@ -40,21 +40,40 @@
   padding: 1.5rem;
 }
 
-.ms-auth-body .form-control:focus {
+.ms-auth-body .form-control:focus,
+.ms-auth-body .form-select:focus {
   border-color: var(--ms-teal);
   box-shadow: 0 0 0 0.2rem rgba(13, 115, 119, 0.16);
+}
+
+.ms-auth-body .form-control.is-invalid:focus,
+.ms-auth-body .form-select.is-invalid:focus {
+  border-color: #dc3545;
+  box-shadow: 0 0 0 0.2rem rgba(220, 53, 69, 0.16);
 }
 
 .ms-toggle-password {
   min-width: 64px;
   font-weight: 500;
   border-color: #ced4da;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
-.ms-toggle-password:hover {
+.ms-toggle-password:hover,
+.ms-toggle-password:focus-visible {
   background-color: #f1f5f9;
   color: var(--ms-navy);
   border-color: #cbd5e1;
+}
+
+#msTogglePasswordSupport {
+  color: var(--ms-clinical-blue);
+  transition: color 0.15s ease;
+}
+
+#msTogglePasswordSupport:hover,
+#msTogglePasswordSupport:focus-visible {
+  color: var(--ms-teal);
 }
 
 .ms-auth-footer {
@@ -64,4 +83,13 @@
   font-size: 0.76rem;
   color: var(--ms-slate);
   line-height: 1.4;
+}
+
+@media (max-width: 575.98px) {
+  .ms-auth-header,
+  .ms-auth-body,
+  .ms-auth-footer {
+    padding-left: 1.15rem;
+    padding-right: 1.15rem;
+  }
 }

@@ -1,0 +1,101 @@
+{% extends "myapp/base.html" %}
+{% load static %}
+
+{% block title %}Stock Movements{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'myapp/css/reports.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h1 class="h4 mb-1">Stock Movements Ledger</h1>
+        <p class="text-muted small mb-0">
+            {% if role_code == 'ROLE_BRANCH_OFFICER' %}
+            Stock receipts, dispatches, and adjustments for your branch facility
+            {% elif role_code == 'ROLE_WAREHOUSE' %}
+            Warehouse stock ledger movements across receipts, transfers, and adjustments
+            {% else %}
+            Chronological stock movement history across hospital facilities
+            {% endif %}
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        {% if role_code == 'ROLE_WAREHOUSE' or role_code == 'ROLE_HOSPITAL_ADMIN' or role_code == 'ROLE_ADMIN' %}
+        <a href="{% url 'reports_analytics' %}" class="btn btn-sm btn-outline-secondary">Analytics</a>
+        {% endif %}
+        <a href="{% url 'inventory_list' %}" class="btn btn-sm btn-outline-primary">Stock Ledger</a>
+    </div>
+</div>
+
+<div class="card ms-card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            {% if show_facility_filter %}
+            <div class="col-12 col-md-5">
+                <label class="form-label small fw-semibold">Facility</label>
+                <select name="facility" class="form-select form-select-sm">
+                    <option value="">All Facilities</option>
+                    {% for h in hospitals %}
+                    <option value="{{ h.pk }}" {% if selected_facility|stringformat:"s" == h.pk|stringformat:"s" %}selected{% endif %}>{{ h.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold">Movement Type</label>
+                <select name="movement_type" class="form-select form-select-sm">
+                    <option value="">All Types</option>
+                    <option value="SUPPLIER_RECEIPT" {% if movement_type == 'SUPPLIER_RECEIPT' %}selected{% endif %}>Supplier Receipt</option>
+                    <option value="TRANSFER_DISPATCH" {% if movement_type == 'TRANSFER_DISPATCH' %}selected{% endif %}>Transfer Dispatch</option>
+                    <option value="TRANSFER_RECEIPT" {% if movement_type == 'TRANSFER_RECEIPT' %}selected{% endif %}>Transfer Receipt</option>
+                    <option value="ADJUSTMENT" {% if movement_type == 'ADJUSTMENT' %}selected{% endif %}>Adjustment</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
+                <button type="submit" class="btn btn-sm ms-btn-medical w-100">Filter</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card ms-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Date / Time</th>
+                    <th>Facility</th>
+                    <th>Commodity</th>
+                    <th>Batch</th>
+                    <th>Type</th>
+                    <th>Quantity</th>
+                    <th>Performed By</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for mv in movements %}
+                <tr>
+                    <td class="small">{{ mv.created_at|date:"d M Y H:i" }}</td>
+                    <td>{{ mv.hospital.name }}</td>
+                    <td class="fw-semibold">{{ mv.commodity.name }}</td>
+                    <td class="small">{{ mv.batch.batch_id|default:"—" }}</td>
+                    <td><span class="badge text-bg-light border text-dark">{{ mv.movement_type }}</span></td>
+                    <td>{{ mv.quantity }}</td>
+                    <td class="small">{{ mv.performed_by.get_full_name|default:mv.performed_by.username|default:"System" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">No stock movements found.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'myapp/js/reports.js' %}"></script>
+{% endblock %}

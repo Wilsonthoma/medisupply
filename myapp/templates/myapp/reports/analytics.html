@@ -1,0 +1,254 @@
+{% extends "myapp/base.html" %}
+{% load static %}
+
+{% block title %}Reports &amp; Analytics{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'myapp/css/reports.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        {% if role_code == 'ROLE_WAREHOUSE' %}
+        <h1 class="h4 mb-1">Warehouse Stock &amp; Fulfillment Analytics</h1>
+        <p class="text-muted small mb-0">Stock balances, expiry exposure, and requisition/transfer activity for your warehouse</p>
+        {% else %}
+        <h1 class="h4 mb-1">Network Reports &amp; Analytics</h1>
+        <p class="text-muted small mb-0">Cross-facility inventory health, expiry risk, and distribution status</p>
+        {% endif %}
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'stock_movements' %}" class="btn btn-sm btn-outline-secondary">Stock Movements</a>
+        {% if role_code == 'ROLE_HOSPITAL_ADMIN' or role_code == 'ROLE_ADMIN' %}
+        <a href="{% url 'audit_logs' %}" class="btn btn-sm btn-outline-primary">Audit Trail</a>
+        {% endif %}
+    </div>
+</div>
+
+{% if show_facility_filter %}
+<div class="card ms-card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-semibold">Facility</label>
+                <select name="facility" class="form-select form-select-sm">
+                    <option value="">All Facilities</option>
+                    {% for h in hospitals %}
+                    <option value="{{ h.pk }}" {% if selected_facility|stringformat:"s" == h.pk|stringformat:"s" %}selected{% endif %}>{{ h.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
+                <button type="submit" class="btn btn-sm ms-btn-medical w-100">Apply Filter</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card ms-card h-100">
+            <div class="card-body">
+                <div class="text-muted small">On-Hand Units</div>
+                <div class="h5 mb-0 mt-1">{{ total_on_hand }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card ms-card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Reserved Units</div>
+                <div class="h5 mb-0 mt-1">{{ total_reserved }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card ms-card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Low Stock Lines</div>
+                <div class="h5 mb-0 mt-1">{{ low_stock_count }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card ms-card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Expiring Within 60d</div>
+                <div class="h5 mb-0 mt-1">{{ expiring_soon_count }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-6">
+        <div class="card ms-card h-100">
+            <div class="card-header bg-white py-3">
+                <h2 class="h6 mb-0">Requisitions by Status</h2>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Status</th>
+                            <th>Count</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in request_status_summary %}
+                        <tr>
+                            <td><span class="badge text-bg-secondary">{{ row.status }}</span></td>
+                            <td class="fw-semibold">{{ row.total }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="2" class="text-center text-muted py-3">No requisition records.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="card ms-card h-100">
+            <div class="card-header bg-white py-3">
+                <h2 class="h6 mb-0">Transfers by Status</h2>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Status</th>
+                            <th>Count</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in transfer_status_summary %}
+                        <tr>
+                            <td><span class="badge text-bg-secondary">{{ row.status }}</span></td>
+                            <td class="fw-semibold">{{ row.total }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="2" class="text-center text-muted py-3">No transfer records.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-6">
+        <div class="card ms-card h-100">
+            <div class="card-header bg-white py-3">
+                <h2 class="h6 mb-0">Low Stock Commodities</h2>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Commodity</th>
+                            <th>Facility</th>
+                            <th>On Hand</th>
+                            <th>Reorder</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in low_stock_items %}
+                        <tr>
+                            <td class="fw-semibold">{{ item.commodity.name }}</td>
+                            <td>{{ item.hospital.name }}</td>
+                            <td>{{ item.quantity_on_hand }}</td>
+                            <td>{{ item.reorder_level }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="text-center text-muted py-3">No low stock alerts.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="card ms-card h-100">
+            <div class="card-header bg-white py-3">
+                <h2 class="h6 mb-0">Batches Expiring Within 60 Days</h2>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Batch</th>
+                            <th>Commodity</th>
+                            <th>Facility</th>
+                            <th>Expiry</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for batch in expiring_batches %}
+                        <tr>
+                            <td class="small fw-semibold">{{ batch.batch_id }}</td>
+                            <td>{{ batch.commodity.name }}</td>
+                            <td>{{ batch.hospital.name }}</td>
+                            <td>{{ batch.expiry_date|date:"d M Y" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="text-center text-muted py-3">No batches expiring within 60 days.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card ms-card">
+    <div class="card-header bg-white py-3">
+        <h2 class="h6 mb-0">Recent Stock Movements</h2>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Movement</th>
+                    <th>Commodity</th>
+                    <th>Facility</th>
+                    <th>Quantity</th>
+                    <th>Recorded</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for mv in recent_movements %}
+                <tr>
+                    <td><span class="badge text-bg-light border text-dark">{{ mv.movement_type }}</span></td>
+                    <td class="fw-semibold">{{ mv.commodity.name }}</td>
+                    <td>{{ mv.hospital.name }}</td>
+                    <td>{{ mv.quantity }}</td>
+                    <td class="small text-muted">{{ mv.created_at|date:"d M Y H:i" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">No recent stock movements.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'myapp/js/reports.js' %}"></script>
+{% endblock %}

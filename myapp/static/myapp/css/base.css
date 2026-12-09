@@ -180,7 +180,45 @@ body {
   bottom: 0;
   left: 0;
   overflow-y: auto;
-  z-index: 1020;
+  z-index: 1035;
+}
+
+.ms-sidebar-mobile-head {
+  display: none;
+}
+
+.ms-sidebar-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid var(--ms-border);
+  background: transparent;
+  color: var(--ms-slate);
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ms-sidebar-close:hover {
+  background-color: #f1f5f9;
+  color: var(--ms-navy);
+}
+
+.ms-nav-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background-color: rgba(9, 27, 44, 0.35);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 1040;
+}
+
+.ms-nav-backdrop.is-open {
+  display: block;
 }
 
 /* Main Content Area */
@@ -189,6 +227,7 @@ body {
   flex: 1;
   min-width: 0;
   padding: 1.5rem;
+  transition: filter 0.2s ease;
 }
 
 .ms-content {
@@ -384,23 +423,359 @@ body {
   margin-bottom: 0.5rem;
 }
 
+/* Sidebar Navigation & Dropdowns */
+.ms-nav {
+  padding: 0.75rem 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.ms-nav-single,
+.ms-nav-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.56rem 0.75rem;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: #334155;
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ms-nav-single:hover,
+.ms-nav-group:focus-within .ms-nav-trigger,
+.ms-nav-group.is-open .ms-nav-trigger {
+  background-color: #f1f5f9;
+  color: var(--ms-navy);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ms-nav-group:hover .ms-nav-trigger {
+    background-color: #f1f5f9;
+    color: var(--ms-navy);
+  }
+}
+
+.ms-nav-single.is-active,
+.ms-nav-group.is-active .ms-nav-trigger {
+  background-color: var(--ms-teal-soft);
+  color: var(--ms-teal-hover);
+  font-weight: 600;
+}
+
+.ms-caret {
+  width: 6px;
+  height: 6px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.16s ease;
+  margin-right: 2px;
+  flex-shrink: 0;
+}
+
+.ms-nav-group:focus-within .ms-caret,
+.ms-nav-group.is-open .ms-caret {
+  transform: rotate(-135deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ms-nav-group:hover .ms-caret {
+    transform: rotate(-135deg);
+  }
+}
+
+.ms-nav-dropdown {
+  display: none;
+  flex-direction: column;
+  gap: 0.12rem;
+  padding: 0.2rem 0 0.35rem 0.95rem;
+  margin-left: 0.45rem;
+  border-left: 1px solid var(--ms-border);
+}
+
+.ms-nav-group:focus-within .ms-nav-dropdown,
+.ms-nav-group.is-open .ms-nav-dropdown {
+  display: flex;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ms-nav-group:hover .ms-nav-dropdown {
+    display: flex;
+  }
+}
+
+.ms-nav-sublink {
+  padding: 0.42rem 0.7rem;
+  border-radius: 6px;
+  color: var(--ms-slate);
+  text-decoration: none;
+  font-size: 0.84rem;
+  font-weight: 500;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ms-nav-sublink:hover {
+  background-color: #f8fafc;
+  color: var(--ms-navy);
+}
+
+.ms-nav-sublink.is-active {
+  background-color: var(--ms-teal-soft);
+  color: var(--ms-teal-hover);
+  font-weight: 600;
+}
+
+/* Sidebar Bottom Settings & Logout */
+.ms-sidebar-footer {
+  padding: 0.65rem;
+  border-top: 1px solid var(--ms-border);
+  background-color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.ms-footer-action {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.52rem 0.7rem;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: #334155;
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ms-footer-action:hover,
+.ms-footer-action.is-active {
+  background-color: #e2e8f0;
+  color: var(--ms-navy);
+}
+
+.ms-logout-btn:hover {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
+/* Header Notification & Profile Controls */
+.ms-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  color: #e2e8f0;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ms-icon-btn:hover,
+.ms-icon-btn.is-active {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.ms-notif-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #2dd4bf;
+}
+
+.ms-profile-menu {
+  position: relative;
+}
+
+.ms-profile-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.28rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ms-profile-trigger:hover,
+.ms-profile-menu.is-open .ms-profile-trigger {
+  background-color: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.ms-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #99f6e4;
+}
+
+.ms-profile-caret {
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  margin-left: 0.1rem;
+  margin-bottom: 2px;
+  transition: transform 0.15s ease;
+}
+
+.ms-profile-menu.is-open .ms-profile-caret {
+  transform: rotate(-135deg);
+  margin-bottom: -1px;
+}
+
+.ms-profile-card {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 268px;
+  background-color: var(--ms-surface);
+  color: #1e293b;
+  border: 1px solid var(--ms-border);
+  border-radius: 8px;
+  box-shadow: 0 10px 25px rgba(15, 41, 66, 0.16);
+  padding: 0.85rem 0.95rem;
+  z-index: 1050;
+}
+
+.ms-profile-menu.is-open .ms-profile-card {
+  display: block;
+}
+
+.ms-profile-card-head {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0.65rem;
+  margin-bottom: 0.65rem;
+  border-bottom: 1px solid var(--ms-border);
+}
+
+.ms-profile-full {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ms-navy);
+}
+
+.ms-profile-handle {
+  font-size: 0.78rem;
+  color: var(--ms-slate-light);
+}
+
+.ms-profile-details {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.ms-profile-details > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  font-size: 0.8rem;
+}
+
+.ms-profile-details dt {
+  color: var(--ms-slate-light);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.ms-profile-details dd {
+  margin: 0;
+  color: #1e293b;
+  font-weight: 500;
+  text-align: right;
+  word-break: break-word;
+}
+
 @media (max-width: 991.98px) {
   .ms-nav-toggle {
     display: inline-flex;
   }
 
+  .ms-nav-backdrop {
+    inset: 0;
+    z-index: 1040;
+  }
+
   .ms-sidebar {
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(272px, 82vw);
+    z-index: 1045;
     transform: translateX(-100%);
-    transition: transform 0.2s ease;
+    transition: transform 0.22s ease;
+    box-shadow: 8px 0 24px rgba(15, 41, 66, 0.18);
   }
 
   .ms-sidebar.is-open {
     transform: translateX(0);
-    box-shadow: 4px 0 18px rgba(15, 41, 66, 0.14);
+  }
+
+  .ms-sidebar.is-open ~ .ms-main {
+    filter: blur(3.5px);
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .ms-sidebar-mobile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 0.9rem;
+    border-bottom: 1px solid var(--ms-border);
+    background-color: #f8fafc;
+  }
+
+  .ms-sidebar-mobile-title {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ms-navy);
   }
 
   .ms-main {
     margin-left: 0;
     padding: 1rem;
+  }
+
+  .ms-profile-name,
+  .ms-profile-caret {
+    display: none;
   }
 }

@@ -10,68 +10,95 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <div>
-        <h1 class="h4 mb-1">Medical Commodity Catalog</h1>
-        <p class="text-muted small mb-0">Standardized medicines, consumables, and minimum stock thresholds</p>
+        <h1 class="h4 mb-1">Commodity Catalog</h1>
+        <p class="text-muted small mb-0">
+            {% if can_manage_catalog and role_code != 'ROLE_WAREHOUSE' %}
+            Manage standardized medical commodities and catalog classifications
+            {% else %}
+            Browse available medical commodities and classifications
+            {% endif %}
+        </p>
     </div>
-    <a href="{% url 'inventory_list' %}" class="btn btn-sm btn-outline-secondary">Back to Inventory</a>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'inventory_list' %}" class="btn btn-sm btn-outline-secondary">Stock Ledger</a>
+        {% if role_code == 'ROLE_BRANCH_OFFICER' %}
+        <a href="{% url 'create_request' %}" class="btn btn-sm ms-btn-medical">New Stock Request</a>
+        {% elif role_code == 'ROLE_WAREHOUSE' %}
+        <a href="{% url 'receive_shipment' %}" class="btn btn-sm ms-btn-medical">Receive Shipment</a>
+        {% endif %}
+    </div>
 </div>
 
-<div class="row g-4">
-    {% if form and can_manage_catalog %}
-    <div class="col-12 col-lg-4">
-        <div class="card ms-card">
-            <div class="card-header bg-white py-3">
-                <h2 class="h6 mb-0">Add Commodity</h2>
-            </div>
-            <div class="card-body">
-                <form method="post" novalidate>
-                    {% csrf_token %}
-                    {% if form.non_field_errors %}
-                    <div class="alert alert-danger py-2 small">
-                        {% for err in form.non_field_errors %}<div>{{ err }}</div>{% endfor %}
-                    </div>
-                    {% endif %}
-                    {{ form.as_p }}
-                    <button type="submit" class="btn btn-sm ms-btn-medical w-100">Save Commodity</button>
-                </form>
-            </div>
-        </div>
+{% if can_manage_catalog and form and role_code != 'ROLE_WAREHOUSE' and role_code != 'ROLE_BRANCH_OFFICER' %}
+<div class="card ms-card mb-4">
+    <div class="card-header bg-white py-3">
+        <h2 class="h6 mb-0">Add Commodity to Catalog</h2>
     </div>
-    {% endif %}
+    <div class="card-body">
+        <form method="post" action="{% url 'create_commodity' %}" novalidate>
+            {% csrf_token %}
 
-    <div class="col-12 {% if form and can_manage_catalog %}col-lg-8{% endif %}">
-        <div class="card ms-card">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Code</th>
-                            <th>Commodity Name</th>
-                            <th>Category</th>
-                            <th>Unit</th>
-                            <th class="text-end">Min. Stock</th>
-                            <th>Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in commodities %}
-                        <tr>
-                            <td class="small fw-semibold">{{ item.commodity_code }}</td>
-                            <td>{{ item.name }}</td>
-                            <td class="small">{{ item.category.name }}</td>
-                            <td class="small">{{ item.unit_of_measure }}</td>
-                            <td class="text-end">{{ item.minimum_stock_level }}</td>
-                            <td><span class="badge bg-light text-dark border">{{ item.get_status_display }}</span></td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="6" class="text-center text-muted py-4">No commodities registered.</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+            {% if form.non_field_errors %}
+            <div class="alert alert-danger small">
+                {% for err in form.non_field_errors %}<div>{{ err }}</div>{% endfor %}
             </div>
-        </div>
+            {% endif %}
+
+            <div class="row g-3 mb-3">
+                {% for field in form %}
+                <div class="col-12 col-md-4">
+                    <label for="{{ field.id_for_label }}" class="form-label small fw-semibold">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.errors %}
+                    <div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+
+            <button type="submit" class="btn ms-btn-medical fw-semibold">Save Commodity</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<div class="card ms-card">
+    <div class="card-header bg-white py-3">
+        <h2 class="h6 mb-0">Catalog Commodities</h2>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Code</th>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Unit</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for commodity in commodities %}
+                <tr>
+                    <td class="small fw-semibold">{{ commodity.commodity_code }}</td>
+                    <td class="fw-semibold">{{ commodity.name }}</td>
+                    <td>{{ commodity.category.name }}</td>
+                    <td>{{ commodity.unit_of_measure|default:"Unit" }}</td>
+                    <td>
+                        {% if commodity.is_active %}
+                        <span class="badge text-bg-success">Active</span>
+                        {% else %}
+                        <span class="badge text-bg-secondary">Inactive</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">No commodities found in catalog.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
 </div>
 {% endblock %}

@@ -1,12 +1,89 @@
-.ms-req-code {
-  font-family: Consolas, Monaco, "Courier New", monospace;
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--ms-navy);
+/* ==========================================================================
+   MEDISUPPLY — Branch Requisitions & Review Workflow
+   ========================================================================== */
+
+.ms-card {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius);
+  box-shadow: var(--ms-shadow);
+  overflow: hidden;
 }
 
-.ms-req-actions {
-  display: flex;
-  gap: 0.4rem;
-  justify-content: flex-end;
+.ms-btn-medical {
+  background: var(--ms-teal);
+  color: #ffffff;
+  border: 1px solid var(--ms-teal);
+  font-weight: 600;
+  border-radius: 7px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ms-btn-medical:hover,
+.ms-btn-medical:focus-visible {
+  background: var(--ms-teal-light);
+  border-color: var(--ms-teal-light);
+  color: #ffffff;
+}
+
+.ms-request-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.28rem 0.62rem;
+  border-radius: 999px;
+  letter-spacing: 0.01em;
+}
+
+/* Form controls inside requisition creation & line-item tables */
+.ms-card input[type="text"],
+.ms-card input[type="number"],
+.ms-card input[type="date"],
+.ms-card select,
+.ms-card textarea {
+  font-size: 0.85rem;
+  color: var(--ms-navy);
+  background-color: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: 7px;
+}
+
+.ms-card input:focus,
+.ms-card select:focus,
+.ms-card textarea:focus {
+  outline: none;
+  border-color: var(--ms-teal);
+  box-shadow: 0 0 0 3px rgba(13, 125, 125, 0.14);
+}
+
+.ms-card .table th {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ms-slate);
+  white-space: nowrap;
+}
+
+.ms-card .table td {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+tr[data-request-item].is-marked-delete {
+  opacity: 0.5;
+  background-color: var(--ms-critical-soft);
+}
+
+@media (max-width: 575.98px) {
+  .ms-card .table th,
+  .ms-card .table td {
+    padding: 0.6rem 0.65rem;
+    font-size: 0.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ms-btn-medical {
+    transition: none;
+  }
 }

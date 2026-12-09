@@ -97,75 +97,99 @@
   </header>
 
   <div class="ms-shell">
+    <div class="ms-nav-backdrop" id="msNavBackdrop" aria-hidden="true"></div>
+
     <aside class="ms-sidebar" id="msSidebar" aria-label="Sidebar">
-      <nav class="ms-nav" aria-label="Primary navigation">
-        <a
-          href="{% url 'dashboard' %}"
-          class="ms-nav-single {% if request.resolver_match.url_name == 'dashboard' %}is-active{% endif %}"
-        >
-          <span>Dashboard</span>
-        </a>
-
-        <div class="ms-nav-group {% if request.resolver_match.url_name == 'inventory_list' or request.resolver_match.url_name == 'batch_list' or request.resolver_match.url_name == 'commodity_list' or request.resolver_match.url_name == 'update_reorder_level' or request.resolver_match.url_name == 'create_commodity' %}is-active{% endif %}">
-          <button type="button" class="ms-nav-trigger" aria-expanded="false">
-            <span>Inventory</span>
-            <span class="ms-caret" aria-hidden="true"></span>
-          </button>
-          <div class="ms-nav-dropdown">
-            <a href="{% url 'inventory_list' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'inventory_list' or request.resolver_match.url_name == 'update_reorder_level' %}is-active{% endif %}">Stock Ledger</a>
-            <a href="{% url 'batch_list' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'batch_list' %}is-active{% endif %}">FEFO Batches</a>
-            <a href="{% url 'commodity_list' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'commodity_list' or request.resolver_match.url_name == 'create_commodity' %}is-active{% endif %}">Catalog</a>
-          </div>
+      <div>
+        <div class="ms-sidebar-mobile-head">
+          <span class="ms-sidebar-mobile-title">Navigation</span>
+          <button
+            type="button"
+            class="ms-sidebar-close"
+            id="msSidebarClose"
+            aria-label="Close sidebar"
+          >&times;</button>
         </div>
 
-        <div class="ms-nav-group {% if request.resolver_match.url_name == 'requests_list' or request.resolver_match.url_name == 'create_request' or request.resolver_match.url_name == 'review_request' %}is-active{% endif %}">
-          <button type="button" class="ms-nav-trigger" aria-expanded="false">
-            <span>Requisitions</span>
-            <span class="ms-caret" aria-hidden="true"></span>
-          </button>
-          <div class="ms-nav-dropdown">
-            <a href="{% url 'requests_list' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'requests_list' or request.resolver_match.url_name == 'review_request' %}is-active{% endif %}">
-              {% if role_code == 'ROLE_BRANCH_OFFICER' %}My Requests{% else %}Requests Queue{% endif %}
-            </a>
-            {% if role_code == 'ROLE_BRANCH_OFFICER' or role_code == 'ROLE_ADMIN' or request.user.is_superuser %}
-              <a href="{% url 'create_request' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'create_request' %}is-active{% endif %}">New Request</a>
-            {% endif %}
-          </div>
-        </div>
+        <nav class="ms-nav" aria-label="Primary navigation">
+          <a
+            href="{% url 'dashboard' %}"
+            class="ms-nav-single {% if request.resolver_match.url_name == 'dashboard' %}is-active{% endif %}"
+          >
+            <span>Dashboard</span>
+          </a>
 
-        <div class="ms-nav-group {% if request.resolver_match.url_name == 'transfers_deliveries' or request.resolver_match.url_name == 'dispatch_transfer' or request.resolver_match.url_name == 'receive_shipment' or request.resolver_match.url_name == 'confirm_delivery' %}is-active{% endif %}">
-          <button type="button" class="ms-nav-trigger" aria-expanded="false">
-            <span>Distribution</span>
-            <span class="ms-caret" aria-hidden="true"></span>
-          </button>
-          <div class="ms-nav-dropdown">
-            <a href="{% url 'transfers_deliveries' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'transfers_deliveries' or request.resolver_match.url_name == 'confirm_delivery' %}is-active{% endif %}">Transfers &amp; Deliveries</a>
-            {% if role_code == 'ROLE_WAREHOUSE' or role_code == 'ROLE_HOSPITAL_ADMIN' or role_code == 'ROLE_ADMIN' or request.user.is_superuser %}
-              <a href="{% url 'dispatch_transfer' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'dispatch_transfer' %}is-active{% endif %}">Dispatch Stock</a>
-              <a href="{% url 'receive_shipment' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'receive_shipment' %}is-active{% endif %}">Receive Shipment</a>
-            {% endif %}
+          <!-- Inventory -->
+          <div class="ms-nav-group {% if request.resolver_match.url_name == 'inventory_list' or request.resolver_match.url_name == 'batch_list' or request.resolver_match.url_name == 'commodity_list' or request.resolver_match.url_name == 'update_reorder_level' or request.resolver_match.url_name == 'create_commodity' %}is-active{% endif %}">
+            <button type="button" class="ms-nav-trigger" aria-expanded="false">
+              <span>Inventory</span>
+              <span class="ms-caret" aria-hidden="true"></span>
+            </button>
+            <div class="ms-nav-dropdown">
+              <a href="{% url 'inventory_list' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'inventory_list' or request.resolver_match.url_name == 'update_reorder_level' %}is-active{% endif %}">
+                {% if role_code == 'ROLE_BRANCH_OFFICER' %}Branch Stock{% elif role_code == 'ROLE_WAREHOUSE' %}Warehouse Ledger{% else %}Network Inventory{% endif %}
+              </a>
+              <a href="{% url 'batch_list' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'batch_list' %}is-active{% endif %}">FEFO Batches</a>
+              <a href="{% url 'commodity_list' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'commodity_list' or request.resolver_match.url_name == 'create_commodity' %}is-active{% endif %}">Catalog</a>
+            </div>
           </div>
-        </div>
 
-        <div class="ms-nav-group {% if request.resolver_match.url_name == 'reports_analytics' or request.resolver_match.url_name == 'stock_movements' or request.resolver_match.url_name == 'audit_logs' %}is-active{% endif %}">
-          <button type="button" class="ms-nav-trigger" aria-expanded="false">
-            <span>Reports &amp; Logs</span>
-            <span class="ms-caret" aria-hidden="true"></span>
-          </button>
-          <div class="ms-nav-dropdown">
-            {% if role_code == 'ROLE_WAREHOUSE' or role_code == 'ROLE_HOSPITAL_ADMIN' or role_code == 'ROLE_ADMIN' or request.user.is_superuser %}
-              <a href="{% url 'reports_analytics' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'reports_analytics' %}is-active{% endif %}">Analytics</a>
-            {% endif %}
-            <a href="{% url 'stock_movements' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'stock_movements' %}is-active{% endif %}">Stock Movements</a>
-            {% if role_code == 'ROLE_HOSPITAL_ADMIN' or role_code == 'ROLE_ADMIN' or request.user.is_superuser %}
-              <a href="{% url 'audit_logs' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'audit_logs' %}is-active{% endif %}">Audit Trail</a>
-            {% endif %}
+          <!-- Requisitions -->
+          <div class="ms-nav-group {% if request.resolver_match.url_name == 'requests_list' or request.resolver_match.url_name == 'create_request' or request.resolver_match.url_name == 'review_request' %}is-active{% endif %}">
+            <button type="button" class="ms-nav-trigger" aria-expanded="false">
+              <span>Requisitions</span>
+              <span class="ms-caret" aria-hidden="true"></span>
+            </button>
+            <div class="ms-nav-dropdown">
+              <a href="{% url 'requests_list' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'requests_list' or request.resolver_match.url_name == 'review_request' %}is-active{% endif %}">
+                {% if role_code == 'ROLE_BRANCH_OFFICER' %}My Requests{% else %}Requests Queue{% endif %}
+              </a>
+              {% if role_code == 'ROLE_BRANCH_OFFICER' %}
+                <a href="{% url 'create_request' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'create_request' %}is-active{% endif %}">New Request</a>
+              {% endif %}
+            </div>
           </div>
-        </div>
-      </nav>
+
+          <!-- Distribution -->
+          <div class="ms-nav-group {% if request.resolver_match.url_name == 'transfers_deliveries' or request.resolver_match.url_name == 'dispatch_transfer' or request.resolver_match.url_name == 'dispatch_transfer_for_request' or request.resolver_match.url_name == 'receive_shipment' or request.resolver_match.url_name == 'confirm_delivery' %}is-active{% endif %}">
+            <button type="button" class="ms-nav-trigger" aria-expanded="false">
+              <span>Distribution</span>
+              <span class="ms-caret" aria-hidden="true"></span>
+            </button>
+            <div class="ms-nav-dropdown">
+              <a href="{% url 'transfers_deliveries' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'transfers_deliveries' or request.resolver_match.url_name == 'confirm_delivery' %}is-active{% endif %}">
+                {% if role_code == 'ROLE_BRANCH_OFFICER' %}Incoming Deliveries{% else %}Transfers &amp; Deliveries{% endif %}
+              </a>
+              {% if role_code == 'ROLE_WAREHOUSE' or role_code == 'ROLE_HOSPITAL_ADMIN' or role_code == 'ROLE_ADMIN' %}
+                <a href="{% url 'dispatch_transfer' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'dispatch_transfer' or request.resolver_match.url_name == 'dispatch_transfer_for_request' %}is-active{% endif %}">Dispatch Stock</a>
+              {% endif %}
+              {% if role_code == 'ROLE_WAREHOUSE' %}
+                <a href="{% url 'receive_shipment' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'receive_shipment' %}is-active{% endif %}">Receive Shipment</a>
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Reports & Logs -->
+          <div class="ms-nav-group {% if request.resolver_match.url_name == 'reports_analytics' or request.resolver_match.url_name == 'stock_movements' or request.resolver_match.url_name == 'audit_logs' %}is-active{% endif %}">
+            <button type="button" class="ms-nav-trigger" aria-expanded="false">
+              <span>Reports &amp; Logs</span>
+              <span class="ms-caret" aria-hidden="true"></span>
+            </button>
+            <div class="ms-nav-dropdown">
+              {% if role_code == 'ROLE_WAREHOUSE' or role_code == 'ROLE_HOSPITAL_ADMIN' or role_code == 'ROLE_ADMIN' %}
+                <a href="{% url 'reports_analytics' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'reports_analytics' %}is-active{% endif %}">Analytics</a>
+              {% endif %}
+              <a href="{% url 'stock_movements' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'stock_movements' %}is-active{% endif %}">Stock Movements</a>
+              {% if role_code == 'ROLE_HOSPITAL_ADMIN' or role_code == 'ROLE_ADMIN' %}
+                <a href="{% url 'audit_logs' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'audit_logs' %}is-active{% endif %}">Audit Trail</a>
+              {% endif %}
+            </div>
+          </div>
+        </nav>
+      </div>
 
       <div class="ms-sidebar-footer">
-        {% if role_code == 'ROLE_ADMIN' or request.user.is_superuser %}
+        {% if role_code == 'ROLE_ADMIN' %}
         <a
           href="{% url 'users_hospitals' %}"
           class="ms-footer-action {% if request.resolver_match.url_name == 'users_hospitals' %}is-active{% endif %}"

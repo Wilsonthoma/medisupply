@@ -20,8 +20,13 @@
   --ms-critical-soft: #fdecec;
   --ms-success: #15803d;
   --ms-success-soft: #e8f6ee;
+  --ms-info: #1e40af;
+  --ms-info-soft: #dbeafe;
+  --ms-purple: #5b21b6;
+  --ms-purple-soft: #ede9fe;
   --ms-radius: 10px;
   --ms-shadow: 0 1px 2px rgba(15, 42, 67, 0.04), 0 4px 12px rgba(15, 42, 67, 0.04);
+  --ms-shadow-hover: 0 2px 4px rgba(15, 42, 67, 0.06), 0 8px 20px rgba(15, 42, 67, 0.06);
 }
 
 /* ---------- Page header ---------- */
@@ -77,7 +82,7 @@
 
 .ms-kpi-card:hover {
   transform: translateY(-1px);
-  box-shadow: 0 2px 4px rgba(15, 42, 67, 0.06), 0 8px 20px rgba(15, 42, 67, 0.06);
+  box-shadow: var(--ms-shadow-hover);
 }
 
 .ms-kpi-card--warn {
@@ -139,13 +144,24 @@
 }
 
 @media (max-width: 1199.98px) {
-  .ms-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ms-dash-grid { grid-template-columns: 1fr; }
+  .ms-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ms-dash-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 575.98px) {
-  .ms-kpi-grid { grid-template-columns: 1fr; gap: 0.75rem; }
-  .ms-kpi-value { font-size: 1.6rem; }
+  .ms-kpi-grid {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+  }
+
+  .ms-kpi-value {
+    font-size: 1.6rem;
+  }
 }
 
 /* ---------- Cards ---------- */
@@ -155,7 +171,8 @@
   margin-bottom: 1.25rem;
 }
 
-.ms-table-card {
+.ms-table-card,
+.ms-notif-card {
   background: var(--ms-surface);
   border: 1px solid var(--ms-border);
   border-radius: var(--ms-radius);
@@ -163,7 +180,8 @@
   overflow: hidden;
 }
 
-.ms-table-card .card-header {
+.ms-table-card .card-header,
+.ms-notif-card .card-header {
   background: var(--ms-surface);
   border-bottom: 1px solid var(--ms-border-subtle);
   padding: 0.9rem 1.15rem;
@@ -173,7 +191,8 @@
   gap: 0.5rem;
 }
 
-.ms-table-card .card-header h2 {
+.ms-table-card .card-header h2,
+.ms-notif-card .card-header h2 {
   font-size: 0.95rem;
   font-weight: 700;
   color: var(--ms-navy);
@@ -193,6 +212,11 @@
 }
 
 /* ---------- Tables ---------- */
+.ms-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .ms-table {
   width: 100%;
   border-collapse: collapse;
@@ -247,9 +271,9 @@
   padding: 2.5rem 1rem;
 }
 
-.ms-table-wrap {
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+.ms-table .ms-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- Status badges ---------- */
@@ -265,9 +289,9 @@
 }
 
 .ms-badge--pending    { background: #fef3c7; color: #92400e; }
-.ms-badge--review     { background: #dbeafe; color: #1e40af; }
+.ms-badge--review     { background: var(--ms-info-soft); color: var(--ms-info); }
 .ms-badge--approved   { background: var(--ms-success-soft); color: var(--ms-success); }
-.ms-badge--partial    { background: #ede9fe; color: #5b21b6; }
+.ms-badge--partial    { background: var(--ms-purple-soft); color: var(--ms-purple); }
 .ms-badge--rejected   { background: var(--ms-critical-soft); color: var(--ms-critical); }
 .ms-badge--dispatch   { background: #cffafe; color: #155e75; }
 .ms-badge--delivered  { background: #dcfce7; color: #166534; }
@@ -277,30 +301,6 @@
 .ms-badge--danger     { background: var(--ms-critical-soft); color: var(--ms-critical); }
 
 /* ---------- Notifications ---------- */
-.ms-notif-card {
-  background: var(--ms-surface);
-  border: 1px solid var(--ms-border);
-  border-radius: var(--ms-radius);
-  box-shadow: var(--ms-shadow);
-  overflow: hidden;
-}
-
-.ms-notif-card .card-header {
-  background: var(--ms-surface);
-  border-bottom: 1px solid var(--ms-border-subtle);
-  padding: 0.9rem 1.15rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.ms-notif-card .card-header h2 {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: var(--ms-navy);
-  margin: 0;
-}
-
 .ms-notif-list {
   list-style: none;
   margin: 0;
@@ -362,7 +362,7 @@
   color: var(--ms-slate);
   border-radius: 6px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 
 .ms-notif-actions button:hover {
@@ -379,39 +379,50 @@
 }
 
 /* ---------- Buttons (dashboard-scoped) ---------- */
-.ms-btn-medical {
-  background: var(--ms-teal);
-  color: #fff;
-  border: 1px solid var(--ms-teal);
+.ms-btn-medical,
+.ms-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-weight: 600;
   font-size: 0.82rem;
   padding: 0.42rem 0.9rem;
   border-radius: 7px;
   text-decoration: none;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ms-btn-medical {
+  background: var(--ms-teal);
+  color: #ffffff;
+  border: 1px solid var(--ms-teal);
 }
 
 .ms-btn-medical:hover {
   background: var(--ms-teal-light);
   border-color: var(--ms-teal-light);
-  color: #fff;
+  color: #ffffff;
 }
 
 .ms-btn-outline {
   background: var(--ms-surface);
   color: var(--ms-navy);
   border: 1px solid var(--ms-border);
-  font-weight: 600;
-  font-size: 0.82rem;
-  padding: 0.42rem 0.9rem;
-  border-radius: 7px;
-  text-decoration: none;
-  transition: border-color 0.15s ease, color 0.15s ease;
 }
 
 .ms-btn-outline:hover {
   border-color: var(--ms-teal);
   color: var(--ms-teal);
+}
+
+/* ---------- Keyboard focus ---------- */
+.ms-kpi-card a.ms-kpi-link:focus-visible,
+.ms-table-card .card-header a:focus-visible,
+.ms-notif-actions button:focus-visible,
+.ms-btn-medical:focus-visible,
+.ms-btn-outline:focus-visible {
+  outline: 2px solid var(--ms-teal);
+  outline-offset: 2px;
 }
 
 /* ---------- Alerts (for messages inside dashboard) ---------- */
@@ -422,24 +433,60 @@
   margin-bottom: 1rem;
 }
 
-.ms-dash-alert--warn     { background: var(--ms-warn-soft);     color: var(--ms-warn);     border: 1px solid #f3d5b5; }
-.ms-dash-alert--danger   { background: var(--ms-critical-soft); color: var(--ms-critical); border: 1px solid #f5c2c2; }
-.ms-dash-alert--success  { background: var(--ms-success-soft);  color: var(--ms-success);  border: 1px solid #b7e2c5; }
-.ms-dash-alert--info     { background: var(--ms-teal-soft);     color: var(--ms-teal);     border: 1px solid #b8dede; }
+.ms-dash-alert--warn    { background: var(--ms-warn-soft);     color: var(--ms-warn);     border: 1px solid #f3d5b5; }
+.ms-dash-alert--danger  { background: var(--ms-critical-soft); color: var(--ms-critical); border: 1px solid #f5c2c2; }
+.ms-dash-alert--success { background: var(--ms-success-soft);  color: var(--ms-success);  border: 1px solid #b7e2c5; }
+.ms-dash-alert--info    { background: var(--ms-teal-soft);     color: var(--ms-teal);     border: 1px solid #b8dede; }
 
 /* ---------- Responsive tweaks ---------- */
 @media (max-width: 767.98px) {
-  .ms-dash-header { flex-direction: column; align-items: stretch; }
-  .ms-dash-actions { width: 100%; }
-  .ms-dash-actions a { flex: 1; text-align: center; }
+  .ms-dash-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ms-dash-actions {
+    width: 100%;
+  }
+
+  .ms-dash-actions a {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+
   .ms-table thead th,
-  .ms-table tbody td { padding: 0.65rem 0.85rem; }
-  .ms-table thead th:nth-child(4),
-  .ms-table tbody td:nth-child(4) { display: none; }
+  .ms-table tbody td {
+    padding: 0.65rem 0.85rem;
+  }
+
+  .ms-col-hide-sm {
+    display: none;
+  }
 }
 
 @media (max-width: 575.98px) {
-  .ms-dash-header h1 { font-size: 1.15rem; }
-  .ms-kpi-value { font-size: 1.5rem; }
-  .ms-notif-item { padding: 0.75rem 0.9rem; }
+  .ms-dash-header h1 {
+    font-size: 1.15rem;
+  }
+
+  .ms-kpi-value {
+    font-size: 1.5rem;
+  }
+
+  .ms-notif-item {
+    padding: 0.75rem 0.9rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ms-kpi-card,
+  .ms-notif-actions button,
+  .ms-btn-medical,
+  .ms-btn-outline {
+    transition: none;
+  }
+
+  .ms-kpi-card:hover {
+    transform: none;
+  }
 }

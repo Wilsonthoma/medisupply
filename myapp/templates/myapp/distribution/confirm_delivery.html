@@ -1,0 +1,98 @@
+{% extends "myapp/base.html" %}
+{% load static %}
+
+{% block title %}Confirm Delivery{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'myapp/css/distribution.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h1 class="h4 mb-1">Confirm Delivery — {{ transfer.transfer_number }}</h1>
+        <p class="text-muted small mb-0">
+            Verify received commodity quantities from {{ transfer.source_hospital.name }} to {{ transfer.destination_hospital.name }}
+        </p>
+    </div>
+    <div>
+        <a href="{% url 'transfers_deliveries' %}" class="btn btn-sm btn-outline-secondary">Back to Transfers</a>
+    </div>
+</div>
+
+<div class="card ms-card">
+    <div class="card-header bg-white py-3">
+        <h2 class="h6 mb-0">Delivery Verification</h2>
+    </div>
+    <div class="card-body">
+        <form method="post" novalidate>
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+            <div class="alert alert-danger small">
+                {% for err in form.non_field_errors %}<div>{{ err }}</div>{% endfor %}
+            </div>
+            {% endif %}
+
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-md-4">
+                    <label for="{{ form.delivery_date.id_for_label }}" class="form-label small fw-semibold">{{ form.delivery_date.label }}</label>
+                    {{ form.delivery_date }}
+                    {% if form.delivery_date.errors %}
+                    <div class="text-danger small mt-1">{{ form.delivery_date.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="table-responsive mb-3">
+                <table class="table table-bordered align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Commodity</th>
+                            <th>Batch</th>
+                            <th>Dispatched</th>
+                            <th>Received Quantity</th>
+                            <th>Discrepancy Reason</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in transfer.items.all %}
+                        <tr>
+                            <td class="fw-semibold">{{ item.commodity.name }}</td>
+                            <td class="small">{{ item.batch.batch_id|default:"—" }}</td>
+                            <td>{{ item.quantity_dispatched }}</td>
+                            <td>
+                                {% for field in form %}
+                                    {% if field.name == "received_qty_"|add:item.pk|stringformat:"s" or field.name == "received_qty_"|add:item.delivery_item_id|stringformat:"s" %}
+                                        {{ field }}
+                                        {% if field.errors %}
+                                        <div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>
+                                        {% endif %}
+                                    {% endif %}
+                                {% endfor %}
+                            </td>
+                            <td>
+                                {% for field in form %}
+                                    {% if field.name == "discrepancy_reason_"|add:item.pk|stringformat:"s" or field.name == "discrepancy_reason_"|add:item.delivery_item_id|stringformat:"s" %}
+                                        {{ field }}
+                                        {% if field.errors %}
+                                        <div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>
+                                        {% endif %}
+                                    {% endif %}
+                                {% endfor %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <button type="submit" class="btn ms-btn-medical fw-semibold">Confirm Receipt</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'myapp/js/distribution.js' %}"></script>
+{% endblock %}

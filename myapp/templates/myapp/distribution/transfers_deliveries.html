@@ -1,230 +1,117 @@
 ﻿{% extends "myapp/base.html" %}
 {% load static %}
 
-{% block title %}Transfers & Deliveries{% endblock %}
+{% block title %}Transfers &amp; Deliveries{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'myapp/css/distribution.css' %}">
 {% endblock %}
 
 {% block content %}
-{% with role_code=user.role.role_code|default:'' %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <div>
-        <h1 class="h4 mb-1">Stock Transfers &amp; Delivery Confirmation</h1>
-        <p class="text-muted small mb-0">FEFO batch dispatches and receiving facility discrepancy verification</p>
+        {% if role_code == 'ROLE_BRANCH_OFFICER' %}
+        <h1 class="h4 mb-1">Incoming Deliveries</h1>
+        <p class="text-muted small mb-0">Track and confirm stock deliveries arriving at your branch facility</p>
+        {% elif role_code == 'ROLE_WAREHOUSE' %}
+        <h1 class="h4 mb-1">Warehouse Transfers &amp; Deliveries</h1>
+        <p class="text-muted small mb-0">Monitor outbound dispatches and incoming transfers for your warehouse</p>
+        {% else %}
+        <h1 class="h4 mb-1">Network Transfers &amp; Deliveries</h1>
+        <p class="text-muted small mb-0">Oversee stock movements and delivery confirmations across facilities</p>
+        {% endif %}
     </div>
-    {% if role_code != 'ROLE_BRANCH_OFFICER' and not dispatch_form %}
-    <a href="{% url 'dispatch_transfer' %}" class="btn btn-sm ms-btn-medical">Dispatch Stock Transfer</a>
-    {% endif %}
+    <div class="d-flex flex-wrap gap-2">
+        {% if role_code == 'ROLE_WAREHOUSE' or role_code == 'ROLE_HOSPITAL_ADMIN' or role_code == 'ROLE_ADMIN' %}
+        <a href="{% url 'dispatch_transfer' %}" class="btn btn-sm ms-btn-medical">Dispatch Stock</a>
+        {% endif %}
+        {% if role_code == 'ROLE_WAREHOUSE' %}
+        <a href="{% url 'receive_shipment' %}" class="btn btn-sm btn-outline-primary">Receive Shipment</a>
+        {% endif %}
+    </div>
 </div>
 
-{% if dispatch_form %}
 <div class="card ms-card mb-4">
-    <div class="card-header bg-white py-3">
-        <h2 class="h6 mb-0">Dispatch FEFO Stock Transfer</h2>
-    </div>
     <div class="card-body">
-        <form method="post" novalidate>
-            {% csrf_token %}
-            {% if dispatch_form.non_field_errors %}
-            <div class="alert alert-danger py-2 small">
-                {% for err in dispatch_form.non_field_errors %}
-                <div>{{ err }}</div>
-                {% endfor %}
+        <form method="get" class="row g-3 align-items-end">
+            {% if show_facility_filter %}
+            <div class="col-12 col-md-5">
+                <label class="form-label small fw-semibold">Facility</label>
+                <select name="facility" class="form-select form-select-sm">
+                    <option value="">All Facilities</option>
+                    {% for h in hospitals %}
+                    <option value="{{ h.pk }}" {% if selected_facility|stringformat:"s" == h.pk|stringformat:"s" %}selected{% endif %}>{{ h.name }}</option>
+                    {% endfor %}
+                </select>
             </div>
             {% endif %}
-
-            <div class="row g-3 mb-3">
-                <div class="col-12 col-md-4">
-                    <label for="{{ dispatch_form.branch_request.id_for_label }}" class="form-label small fw-semibold">Approved Requisition (Optional)</label>
-                    {{ dispatch_form.branch_request }}
-                    {% if dispatch_form.branch_request.errors %}
-                    <div class="text-danger small mt-1">{{ dispatch_form.branch_request.errors|join:", " }}</div>
-                    {% endif %}
-                </div>
-                <div class="col-12 col-md-4">
-                    <label for="{{ dispatch_form.source_hospital.id_for_label }}" class="form-label small fw-semibold">Source Hub</label>
-                    {{ dispatch_form.source_hospital }}
-                    {% if dispatch_form.source_hospital.errors %}
-                    <div class="text-danger small mt-1">{{ dispatch_form.source_hospital.errors|join:", " }}</div>
-                    {% endif %}
-                </div>
-                <div class="col-12 col-md-4">
-                    <label for="{{ dispatch_form.destination_hospital.id_for_label }}" class="form-label small fw-semibold">Destination Branch</label>
-                    {{ dispatch_form.destination_hospital }}
-                    {% if dispatch_form.destination_hospital.errors %}
-                    <div class="text-danger small mt-1">{{ dispatch_form.destination_hospital.errors|join:", " }}</div>
-                    {% endif %}
-                </div>
-                <div class="col-12 col-md-4">
-                    <label for="{{ dispatch_form.dispatch_date.id_for_label }}" class="form-label small fw-semibold">Dispatch Date</label>
-                    {{ dispatch_form.dispatch_date }}
-                    {% if dispatch_form.dispatch_date.errors %}
-                    <div class="text-danger small mt-1">{{ dispatch_form.dispatch_date.errors|join:", " }}</div>
-                    {% endif %}
-                </div>
-                <div class="col-12 col-md-8">
-                    <label for="{{ dispatch_form.notes.id_for_label }}" class="form-label small fw-semibold">Dispatch Notes</label>
-                    {{ dispatch_form.notes }}
-                    {% if dispatch_form.notes.errors %}
-                    <div class="text-danger small mt-1">{{ dispatch_form.notes.errors|join:", " }}</div>
-                    {% endif %}
-                </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label small fw-semibold">Transfer Status</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                    <option value="IN_TRANSIT" {% if status_filter == 'IN_TRANSIT' %}selected{% endif %}>In Transit</option>
+                    <option value="DELIVERED" {% if status_filter == 'DELIVERED' %}selected{% endif %}>Delivered</option>
+                    <option value="PARTIAL_DELIVERY" {% if status_filter == 'PARTIAL_DELIVERY' %}selected{% endif %}>Partial Delivery</option>
+                    <option value="CANCELLED" {% if status_filter == 'CANCELLED' %}selected{% endif %}>Cancelled</option>
+                </select>
             </div>
-
-            <button type="submit" class="btn ms-btn-medical fw-semibold">Dispatch Transfer</button>
+            <div class="col-12 col-md-3">
+                <button type="submit" class="btn btn-sm ms-btn-medical w-100">Filter</button>
+            </div>
         </form>
     </div>
 </div>
-{% endif %}
 
-{% if active_delivery %}
-<div class="card ms-card mb-4">
-    <div class="card-header bg-white py-3">
-        <h2 class="h6 mb-0">Confirm Delivery: {{ active_delivery.delivery_reference }}</h2>
-    </div>
-    <div class="card-body">
-        <form method="post" novalidate>
-            {% csrf_token %}
-            {% if confirm_form and confirm_form.non_field_errors %}
-            <div class="alert alert-danger py-2 small">
-                {% for err in confirm_form.non_field_errors %}
-                <div>{{ err }}</div>
+<div class="card ms-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Transfer No.</th>
+                    <th>Source Facility</th>
+                    <th>Destination Facility</th>
+                    <th>Dispatch Date</th>
+                    <th>Items</th>
+                    <th>Status</th>
+                    {% if can_confirm_delivery %}<th>Action</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for trf in transfers %}
+                <tr>
+                    <td class="small fw-semibold">{{ trf.transfer_number }}</td>
+                    <td>{{ trf.source_hospital.name }}</td>
+                    <td>{{ trf.destination_hospital.name }}</td>
+                    <td>{{ trf.dispatch_date|date:"d M Y" }}</td>
+                    <td class="small">
+                        {% for line in trf.items.all %}
+                        <div>{{ line.commodity.name }} — {{ line.quantity_dispatched }}</div>
+                        {% empty %}
+                        <span class="text-muted">No items</span>
+                        {% endfor %}
+                    </td>
+                    <td><span class="badge text-bg-secondary">{{ trf.status }}</span></td>
+                    {% if can_confirm_delivery %}
+                    <td>
+                        {% if trf.status == 'IN_TRANSIT' %}
+                        <a href="{% url 'confirm_delivery' trf.pk %}" class="btn btn-sm btn-outline-success">Confirm Delivery</a>
+                        {% else %}
+                        <span class="text-muted small">—</span>
+                        {% endif %}
+                    </td>
+                    {% endif %}
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="{% if can_confirm_delivery %}7{% else %}6{% endif %}" class="text-center text-muted py-4">
+                        No transfers or deliveries found.
+                    </td>
+                </tr>
                 {% endfor %}
-            </div>
-            {% endif %}
-
-            <div class="mb-3" style="max-width: 260px;">
-                <label for="id_delivery_date" class="form-label small fw-semibold">Delivery Date</label>
-                {% now "Y-m-d" as today_str %}
-                <input type="date" name="delivery_date" id="id_delivery_date"
-                       value="{{ active_delivery.delivery_date|date:'Y-m-d'|default:today_str }}"
-                       class="form-control form-control-sm" required>
-            </div>
-            <div class="table-responsive mb-3">
-                <table class="table table-bordered align-middle">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Commodity</th>
-                            <th>Batch</th>
-                            <th class="text-end">Dispatched</th>
-                            <th>Received</th>
-                            <th class="text-end">Discrepancy</th>
-                            <th>Discrepancy Reason</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in active_delivery.items.all %}
-                        {% with item_id=item.delivery_item_id %}
-                        <tr>
-                            <td>{{ item.commodity.name }}</td>
-                            <td class="small">{{ item.batch.batch_number }}</td>
-                            <td class="text-end">{{ item.dispatched_quantity }}</td>
-                            <td>
-                                <input type="number" name="received_qty_{{ item_id }}"
-                                       min="0" max="{{ item.dispatched_quantity }}"
-                                       value="{{ item.dispatched_quantity }}"
-                                       data-dispatched-qty="{{ item.dispatched_quantity }}"
-                                       data-diff-target="msDiff_{{ item_id }}"
-                                       class="form-control form-control-sm" style="width: 100px;" required>
-                            </td>
-                            <td class="text-end" id="msDiff_{{ item_id }}">0</td>
-                            <td>
-                                <input type="text" name="discrepancy_reason_{{ item_id }}"
-                                       class="form-control form-control-sm"
-                                       placeholder="Required if shortage occurs">
-                            </td>
-                        </tr>
-                        {% endwith %}
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            <button type="submit" class="btn ms-btn-medical fw-semibold">Confirm Delivery</button>
-        </form>
+            </tbody>
+        </table>
     </div>
 </div>
-{% endif %}
-
-<div class="row g-4">
-    <div class="col-12 col-xl-6">
-        <div class="card ms-card">
-            <div class="card-header bg-white py-3">
-                <h2 class="h6 mb-0">Stock Transfers</h2>
-            </div>
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Transfer No.</th>
-                            <th>Destination</th>
-                            <th>Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for trf in transfers %}
-                        <tr>
-                            <td class="small fw-semibold">{{ trf.transfer_number }}</td>
-                            <td>{{ trf.destination_hospital.name }}</td>
-                            <td><span class="badge bg-info text-dark">{{ trf.get_status_display }}</span></td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="3" class="text-center text-muted py-4">No transfers found.</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-12 col-xl-6">
-        <div class="card ms-card">
-            <div class="card-header bg-white py-3">
-                <h2 class="h6 mb-0">Deliveries</h2>
-            </div>
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Reference</th>
-                            <th>Receiving Facility</th>
-                            <th>Status</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for dlv in deliveries %}
-                        <tr class="{% if dlv.status == 'CONFIRMED_WITH_DISCREPANCY' %}ms-discrepancy-highlight{% endif %}">
-                            <td class="small fw-semibold">{{ dlv.delivery_reference }}</td>
-                            <td>{{ dlv.receiving_hospital.name }}</td>
-                            <td><span class="badge bg-secondary">{{ dlv.get_status_display }}</span></td>
-                            <td>
-                                {% if dlv.status == 'AWAITING_CONFIRMATION' and role_code != 'ROLE_WAREHOUSE' %}
-                                <a href="{% url 'confirm_delivery' dlv.pk %}" class="btn btn-sm btn-outline-success">
-                                    Confirm
-                                </a>
-                                {% elif dlv.status == 'AWAITING_CONFIRMATION' %}
-                                <span class="small text-muted">Awaiting Branch</span>
-                                {% else %}
-                                <span class="small text-muted">Confirmed</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="4" class="text-center text-muted py-4">No deliveries found.</td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-</div>
-{% endwith %}
 {% endblock %}
 
 {% block extra_js %}

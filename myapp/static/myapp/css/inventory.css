@@ -1,22 +1,117 @@
-.ms-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
-  margin-bottom: 1rem;
+/* ==========================================================================
+   MEDISUPPLY — Inventory, FEFO Batches, Shipments & Commodity Catalog
+   ========================================================================== */
+
+.ms-card {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius);
+  box-shadow: var(--ms-shadow);
+  overflow: hidden;
 }
 
+.ms-btn-medical {
+  background: var(--ms-teal);
+  color: #ffffff;
+  border: 1px solid var(--ms-teal);
+  font-weight: 600;
+  border-radius: 7px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ms-btn-medical:hover,
+.ms-btn-medical:focus-visible {
+  background: var(--ms-teal-light);
+  border-color: var(--ms-teal-light);
+  color: #ffffff;
+}
+
+/* Stock & FEFO batch row highlights */
+.ms-stock-low {
+  background-color: var(--ms-warn-soft) !important;
+}
+
+.ms-stock-low > td:first-child {
+  box-shadow: inset 3px 0 0 var(--ms-warn);
+}
+
+.ms-batch-expired {
+  background-color: var(--ms-critical-soft) !important;
+}
+
+.ms-batch-expired > td:first-child {
+  box-shadow: inset 3px 0 0 var(--ms-critical);
+}
+
+/* FEFO legend bar */
 .ms-fefo-legend {
-  display: flex;
+  display: inline-flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 1rem;
-  font-size: 0.78rem;
-  color: var(--ms-slate);
+  gap: 0.65rem;
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: 8px;
+  padding: 0.35rem 0.7rem;
 }
 
-.ms-batch-code {
-  font-family: Consolas, Monaco, "Courier New", monospace;
-  font-size: 0.82rem;
+/* Formset & catalog form polish */
+.ms-card form p {
+  margin-bottom: 0.85rem;
+}
+
+.ms-card form p label {
+  display: block;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--ms-navy);
-}   
+  margin-bottom: 0.3rem;
+}
+
+.ms-card form p input:not([type="checkbox"]):not([type="radio"]),
+.ms-card form p select,
+.ms-card form p textarea {
+  width: 100%;
+  padding: 0.42rem 0.65rem;
+  font-size: 0.85rem;
+  color: var(--ms-navy);
+  background-color: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: 7px;
+}
+
+.ms-card form p input:focus,
+.ms-card form p select:focus,
+.ms-card form p textarea:focus {
+  outline: none;
+  border-color: var(--ms-teal);
+  box-shadow: 0 0 0 3px rgba(13, 125, 125, 0.14);
+}
+
+.ms-card .table th {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ms-slate);
+  white-space: nowrap;
+}
+
+.ms-card .table td {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 575.98px) {
+  .ms-card .table th,
+  .ms-card .table td {
+    padding: 0.6rem 0.65rem;
+    font-size: 0.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ms-btn-medical {
+    transition: none;
+  }
+}

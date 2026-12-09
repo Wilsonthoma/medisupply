@@ -1,0 +1,98 @@
+{% extends "myapp/base.html" %}
+{% load static %}
+
+{% block title %}Notifications{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'myapp/css/reports.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h1 class="h4 mb-1">Notifications</h1>
+        <p class="text-muted small mb-0">System alerts, stock thresholds, requisition updates, and delivery notices</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'dashboard' %}" class="btn btn-sm btn-outline-secondary">Back to Dashboard</a>
+        {% if notifications %}
+        <form method="post" class="m-0">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="mark_all_read">
+            <button type="submit" class="btn btn-sm ms-btn-medical">Mark All as Read</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card ms-card">
+    <div class="list-group list-group-flush">
+        {% for notif in notifications %}
+        <div class="list-group-item py-3 px-4 d-flex flex-wrap justify-content-between align-items-start gap-3 {% if not notif.is_read and not notif.read %}bg-light{% endif %}">
+            <div class="me-auto">
+                <div class="d-flex align-items-center gap-2 mb-1">
+                    {% if not notif.is_read and not notif.read %}
+                    <span class="badge text-bg-primary">Unread</span>
+                    {% else %}
+                    <span class="badge text-bg-light border text-secondary">Read</span>
+                    {% endif %}
+
+                    {% if notif.notification_type %}
+                    <span class="badge text-bg-secondary">{{ notif.notification_type }}</span>
+                    {% endif %}
+
+                    <strong class="small">
+                        {% if notif.title %}
+                            {{ notif.title }}
+                        {% elif notif.subject %}
+                            {{ notif.subject }}
+                        {% else %}
+                            System Notification
+                        {% endif %}
+                    </strong>
+                </div>
+
+                <p class="mb-1 small text-body">
+                    {% if notif.message %}
+                        {{ notif.message }}
+                    {% elif notif.body %}
+                        {{ notif.body }}
+                    {% elif notif.description %}
+                        {{ notif.description }}
+                    {% else %}
+                        {{ notif }}
+                    {% endif %}
+                </p>
+
+                <div class="text-muted small">
+                    {% if notif.created_at %}
+                        {{ notif.created_at|date:"d M Y H:i" }}
+                    {% elif notif.timestamp %}
+                        {{ notif.timestamp|date:"d M Y H:i" }}
+                    {% endif %}
+                    {% if notif.hospital %}
+                        &middot; {{ notif.hospital.name }}
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="d-flex align-items-center gap-2">
+                {% if not notif.is_read and not notif.read %}
+                <a href="{% url 'mark_notification_read' notif.pk %}" class="btn btn-sm btn-outline-primary">
+                    Mark Read
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% empty %}
+        <div class="p-4 text-center text-muted">
+            No notifications available.
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'myapp/js/reports.js' %}"></script>
+{% endblock %}

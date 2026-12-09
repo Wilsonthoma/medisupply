@@ -23,7 +23,8 @@
             const notes = document.getElementById("id_support_notes");
 
             let valid = true;
-            [username, email, notes].forEach((field) => {
+
+            [username, notes].forEach((field) => {
                 if (!field) return;
                 const empty = !field.value.trim();
                 field.classList.toggle("is-invalid", empty);
@@ -31,6 +32,15 @@
                     valid = false;
                 }
             });
+
+            if (email) {
+                const emailVal = email.value.trim();
+                const emailInvalid = !emailVal || !email.checkValidity();
+                email.classList.toggle("is-invalid", emailInvalid);
+                if (emailInvalid) {
+                    valid = false;
+                }
+            }
 
             if (!valid) {
                 event.preventDefault();

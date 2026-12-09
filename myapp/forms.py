@@ -7,6 +7,7 @@ from .models import (
     Commodity,
     Hospital,
     Inventory,
+    InventoryBatch,
 )
 
 
@@ -416,6 +417,82 @@ class StockTransferDispatchForm(forms.Form):
             if not dest:
                 self.add_error("destination_hospital", "Select a destination branch hospital or an approved branch request.")
         return cleaned
+
+
+class DispatchTransferForm(StockTransferDispatchForm):
+    waybill_number = forms.CharField(
+        max_length=100,
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control form-control-sm",
+                "placeholder": "Waybill / dispatch ref",
+            }
+        ),
+    )
+    remarks = forms.CharField(
+        required=False,
+        widget=forms.Textarea(
+            attrs={"class": "form-control form-control-sm", "rows": 2}
+        ),
+    )
+
+    def __init__(self, *args, user=None, branch_request=None, **kwargs):
+        super().__init__(*args, user=user, **kwargs)
+        if branch_request is not None:
+            self.fields["branch_request"].initial = branch_request.pk
+            self.fields["source_hospital"].initial = branch_request.target_hospital_id
+            self.fields["destination_hospital"].initial = branch_request.branch_hospital_id
+
+    def clean(self):
+        cleaned = super().clean()
+        if not (cleaned.get("remarks") or "").strip() and (cleaned.get("notes") or "").strip():
+            cleaned["remarks"] = cleaned["notes"].strip()
+        return cleaned
+
+
+class DispatchTransferItemForm(forms.Form):
+    commodity = forms.ModelChoiceField(
+        queryset=Commodity.objects.filter(status="ACTIVE").order_by("name"),
+        required=False,
+        widget=forms.Select(attrs={"class": "form-select form-select-sm"}),
+    )
+    batch = forms.ModelChoiceField(
+        queryset=InventoryBatch.objects.filter(quantity_on_hand__gt=0).order_by("expiry_date"),
+        required=False,
+        widget=forms.Select(attrs={"class": "form-select form-select-sm"}),
+    )
+    quantity_dispatched = forms.IntegerField(
+        min_value=1,
+        required=False,
+        widget=forms.NumberInput(
+            attrs={"class": "form-control form-control-sm", "min": 1}
+        ),
+    )
+
+
+class _BaseDispatchItemFormSet(BaseFormSet):
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+        for form in self.forms:
+            if not form.cleaned_data or form.cleaned_data.get("DELETE"):
+                continue
+            commodity = form.cleaned_data.get("commodity")
+            qty = form.cleaned_data.get("quantity_dispatched")
+            if (commodity and not qty) or (qty and not commodity):
+                raise forms.ValidationError(
+                    "Select both a commodity and dispatch quantity for each line item."
+                )
+
+
+DispatchTransferItemFormSet = formset_factory(
+    DispatchTransferItemForm,
+    formset=_BaseDispatchItemFormSet,
+    extra=3,
+    can_delete=True,
+)
 
 
 class DeliveryConfirmForm(forms.Form):

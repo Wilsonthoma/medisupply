@@ -1,150 +1,208 @@
 ﻿{% extends "myapp/base.html" %}
 {% load static %}
 
-{% block title %}Branch Requisitions{% endblock %}
+{% block title %}{% if is_new_request_mode %}New Requisition{% elif role_code == 'ROLE_BRANCH_OFFICER' %}My Requests{% else %}Requests Queue{% endif %}{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'myapp/css/requests.css' %}">
 {% endblock %}
 
 {% block content %}
-{% with role_code=user.role.role_code|default:'' %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <div>
-        <h1 class="h4 mb-1">Branch Requisitions</h1>
-        <p class="text-muted small mb-0">Submit and track stock requests across facilities</p>
+        {% if is_new_request_mode %}
+        <h1 class="h4 mb-1">New Branch Requisition</h1>
+        <p class="text-muted small mb-0">Submit a new commodity stock request from your branch facility</p>
+        {% elif role_code == 'ROLE_BRANCH_OFFICER' %}
+        <h1 class="h4 mb-1">My Requisitions</h1>
+        <p class="text-muted small mb-0">Track submitted branch requisitions and review statuses</p>
+        {% else %}
+        <h1 class="h4 mb-1">Branch Requisitions Queue</h1>
+        <p class="text-muted small mb-0">Review and process commodity requisitions across facilities</p>
+        {% endif %}
     </div>
-    {% if role_code in 'ROLE_ADMIN,ROLE_BRANCH_OFFICER' and not header_form %}
-    <a href="{% url 'create_request' %}" class="btn btn-sm ms-btn-medical">New Requisition</a>
-    {% endif %}
+
+    <div class="d-flex flex-wrap gap-2">
+        {% if can_create_request %}
+            {% if is_new_request_mode %}
+            <a href="{% url 'requests_list' %}" class="btn btn-sm btn-outline-secondary">View All My Requests</a>
+            {% else %}
+            <a href="{% url 'create_request' %}" class="btn btn-sm ms-btn-medical">New Request</a>
+            {% endif %}
+        {% endif %}
+    </div>
 </div>
 
-{% if header_form and item_formset %}
-<div class="card ms-card mb-4">
-    <div class="card-header bg-white py-3">
+{% if can_create_request and header_form and item_formset %}
+<div class="card ms-card mb-4" id="newRequisitionCard">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
         <h2 class="h6 mb-0">Create Branch Requisition</h2>
+        {% if not is_new_request_mode %}
+        <button
+            class="btn btn-sm btn-outline-primary"
+            type="button"
+            data-bs-toggle="collapse"
+            data-bs-target="#newRequisitionCollapse"
+            aria-expanded="false"
+            aria-controls="newRequisitionCollapse"
+        >
+            Toggle Form
+        </button>
+        {% endif %}
     </div>
+
+    <div id="newRequisitionCollapse" class="{% if is_new_request_mode %}collapse show{% else %}collapse{% endif %}">
+        <div class="card-body">
+            <form method="post" novalidate>
+                {% csrf_token %}
+                {{ item_formset.management_form }}
+
+                {% if header_form.non_field_errors %}
+                <div class="alert alert-danger small">
+                    {% for err in header_form.non_field_errors %}<div>{{ err }}</div>{% endfor %}
+                </div>
+                {% endif %}
+
+                {% if item_formset.non_form_errors %}
+                <div class="alert alert-danger small">
+                    {% for err in item_formset.non_form_errors %}<div>{{ err }}</div>{% endfor %}
+                </div>
+                {% endif %}
+
+                <div class="row g-3 mb-4">
+                    {% for field in header_form %}
+                    <div class="col-12 col-md-6">
+                        <label for="{{ field.id_for_label }}" class="form-label small fw-semibold">{{ field.label }}</label>
+                        {{ field }}
+                        {% if field.errors %}
+                        <div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+
+                <h3 class="h6 mb-3">Requested Commodities</h3>
+                <div class="table-responsive mb-3">
+                    <table class="table table-bordered align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                {% for sub_field in item_formset.empty_form.visible_fields %}
+                                {% if sub_field.name != 'DELETE' %}
+                                <th>{{ sub_field.label }}</th>
+                                {% endif %}
+                                {% endfor %}
+                                {% if item_formset.can_delete %}<th>Remove</th>{% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item_form in item_formset %}
+                            <tr>
+                                {% for sub_field in item_form.visible_fields %}
+                                {% if sub_field.name != 'DELETE' %}
+                                <td>
+                                    {{ sub_field }}
+                                    {% if sub_field.errors %}
+                                    <div class="text-danger small mt-1">{{ sub_field.errors|join:", " }}</div>
+                                    {% endif %}
+                                </td>
+                                {% endif %}
+                                {% endfor %}
+                                {% if item_form.non_field_errors %}
+                                <td><div class="text-danger small">{{ item_form.non_field_errors|join:", " }}</div></td>
+                                {% endif %}
+                                {% if item_formset.can_delete %}
+                                <td class="text-center">{{ item_form.DELETE }}</td>
+                                {% endif %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <button type="submit" class="btn ms-btn-medical fw-semibold">Submit Requisition</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if not is_new_request_mode %}
+<div class="card ms-card mb-4">
     <div class="card-body">
-        <form method="post" novalidate>
-            {% csrf_token %}
-            {{ item_formset.management_form }}
-
-            {% if header_form.non_field_errors %}
-            <div class="alert alert-danger py-2 small">
-                {% for err in header_form.non_field_errors %}<div>{{ err }}</div>{% endfor %}
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-12 col-md-6">
+                <label class="form-label small fw-semibold">Filter by Status</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                    <option value="PENDING" {% if status_filter == 'PENDING' %}selected{% endif %}>Pending</option>
+                    <option value="APPROVED" {% if status_filter == 'APPROVED' %}selected{% endif %}>Approved</option>
+                    <option value="PARTIALLY_APPROVED" {% if status_filter == 'PARTIALLY_APPROVED' %}selected{% endif %}>Partially Approved</option>
+                    <option value="REJECTED" {% if status_filter == 'REJECTED' %}selected{% endif %}>Rejected</option>
+                    <option value="FULFILLED" {% if status_filter == 'FULFILLED' %}selected{% endif %}>Fulfilled</option>
+                </select>
             </div>
-            {% endif %}
-
-            {% if item_formset.non_form_errors %}
-            <div class="alert alert-danger py-2 small">
-                {% for err in item_formset.non_form_errors %}<div>{{ err }}</div>{% endfor %}
+            <div class="col-12 col-md-3">
+                <button type="submit" class="btn btn-sm ms-btn-medical w-100">Apply Filter</button>
             </div>
-            {% endif %}
-
-            <div class="row g-3 mb-3">
-                <div class="col-12 col-md-4">
-                    <label for="{{ header_form.branch_hospital.id_for_label }}" class="form-label small fw-semibold">Branch Facility</label>
-                    {{ header_form.branch_hospital }}
-                    {% if header_form.branch_hospital.errors %}
-                    <div class="text-danger small mt-1">{{ header_form.branch_hospital.errors|join:", " }}</div>
-                    {% endif %}
-                </div>
-                <div class="col-12 col-md-4">
-                    <label for="{{ header_form.target_hospital.id_for_label }}" class="form-label small fw-semibold">Target Supply Hospital</label>
-                    {{ header_form.target_hospital }}
-                    {% if header_form.target_hospital.errors %}
-                    <div class="text-danger small mt-1">{{ header_form.target_hospital.errors|join:", " }}</div>
-                    {% endif %}
-                </div>
-                <div class="col-12 col-md-4">
-                    <label for="{{ header_form.request_date.id_for_label }}" class="form-label small fw-semibold">Request Date</label>
-                    {{ header_form.request_date }}
-                    {% if header_form.request_date.errors %}
-                    <div class="text-danger small mt-1">{{ header_form.request_date.errors|join:", " }}</div>
-                    {% endif %}
-                </div>
-                <div class="col-12">
-                    <label for="{{ header_form.reason.id_for_label }}" class="form-label small fw-semibold">Clinical / Operational Reason</label>
-                    {{ header_form.reason }}
-                    {% if header_form.reason.errors %}
-                    <div class="text-danger small mt-1">{{ header_form.reason.errors|join:", " }}</div>
-                    {% endif %}
-                </div>
-            </div>
-
-            <div class="table-responsive mb-3">
-                <table class="table table-bordered align-middle">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Commodity</th>
-                            <th>Requested Quantity</th>
-                            <th>Remarks</th>
-                            {% if item_formset.can_delete %}<th>Remove</th>{% endif %}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item_form in item_formset %}
-                        <tr data-request-item>
-                            <td>{{ item_form.commodity }}</td>
-                            <td>{{ item_form.requested_quantity }}</td>
-                            <td>{{ item_form.item_remarks }}</td>
-                            {% if item_formset.can_delete %}
-                            <td class="text-center">{{ item_form.DELETE }}</td>
-                            {% endif %}
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            <button type="submit" class="btn ms-btn-medical fw-semibold">Submit Requisition</button>
         </form>
     </div>
 </div>
 {% endif %}
 
 <div class="card ms-card">
+    <div class="card-header bg-white py-3">
+        <h2 class="h6 mb-0">
+            {% if is_new_request_mode %}
+            Recent Branch Requisitions
+            {% elif role_code == 'ROLE_BRANCH_OFFICER' %}
+            Submitted Requisitions
+            {% else %}
+            All Branch Requisitions
+            {% endif %}
+        </h2>
+    </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr>
                     <th>Request No.</th>
                     <th>Branch Facility</th>
-                    <th>Target Hospital</th>
-                    <th>Date</th>
+                    <th>Target Facility</th>
+                    <th>Request Date</th>
+                    <th>Items</th>
                     <th>Status</th>
-                    {% if role_code != 'ROLE_BRANCH_OFFICER' %}
-                    <th>Action</th>
-                    {% endif %}
+                    {% if can_review_request %}<th>Action</th>{% endif %}
                 </tr>
             </thead>
             <tbody>
-                {% for req in branch_requests %}
-                <tr data-request-row>
-                    <td class="small fw-semibold">{{ req.request_number }}</td>
-                    <td>{{ req.branch_hospital.name }}</td>
-                    <td>{{ req.target_hospital.name }}</td>
-                    <td class="small text-muted">{{ req.request_date|date:"d M Y" }}</td>
-                    <td>
-                        <span class="badge ms-request-badge
-                            {% if req.status == 'APPROVED' or req.status == 'FULFILLED' %}bg-success
-                            {% elif req.status == 'REJECTED' or req.status == 'CANCELLED' %}bg-danger
-                            {% elif req.status == 'PARTIALLY_APPROVED' or req.status == 'PENDING' %}bg-warning text-dark
-                            {% else %}bg-secondary{% endif %}">
-                            {{ req.get_status_display }}
-                        </span>
+                {% for req_obj in branch_requests %}
+                <tr>
+                    <td class="small fw-semibold">{{ req_obj.request_number }}</td>
+                    <td>{{ req_obj.branch_hospital.name }}</td>
+                    <td>{{ req_obj.target_hospital.name }}</td>
+                    <td>{{ req_obj.request_date|date:"d M Y" }}</td>
+                    <td class="small">
+                        {% for line in req_obj.items.all %}
+                        <div>{{ line.commodity.name }} — {{ line.requested_quantity }}</div>
+                        {% empty %}
+                        <span class="text-muted">No items</span>
+                        {% endfor %}
                     </td>
-                    {% if role_code != 'ROLE_BRANCH_OFFICER' %}
+                    <td><span class="badge text-bg-secondary">{{ req_obj.status }}</span></td>
+                    {% if can_review_request %}
                     <td>
-                        <a href="{% url 'review_request' req.pk %}" class="btn btn-sm btn-outline-primary">
-                            Review
-                        </a>
+                        {% if req_obj.status == 'PENDING' %}
+                        <a href="{% url 'review_request' req_obj.pk %}" class="btn btn-sm btn-outline-primary">Review</a>
+                        {% else %}
+                        <span class="text-muted small">—</span>
+                        {% endif %}
                     </td>
                     {% endif %}
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="{% if role_code == 'ROLE_BRANCH_OFFICER' %}5{% else %}6{% endif %}" class="text-center text-muted py-4">
-                        No requisitions recorded.
+                    <td colspan="{% if can_review_request %}7{% else %}6{% endif %}" class="text-center text-muted py-4">
+                        No requisitions found.
                     </td>
                 </tr>
                 {% endfor %}
@@ -152,7 +210,6 @@
         </table>
     </div>
 </div>
-{% endwith %}
 {% endblock %}
 
 {% block extra_js %}

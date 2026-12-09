@@ -63,6 +63,7 @@ def inventory_list_view(request):
             return redirect("dashboard")
         qs = qs.filter(hospital_id=user.hospital_id)
         batch_qs = batch_qs.filter(hospital_id=user.hospital_id)
+        can_edit_reorder = False
         template_name = "myapp/inventory/branch_inventory.html"
     elif _is_warehouse_officer(user):
         if not user.hospital_id:
@@ -79,7 +80,7 @@ def inventory_list_view(request):
             qs = qs.filter(hospital_id=selected_facility)
             batch_qs = batch_qs.filter(hospital_id=selected_facility)
         show_facility_filter = True
-        can_edit_reorder = True
+        can_edit_reorder = False
         template_name = "myapp/inventory/main_hospital_inventory.html"
 
     category_id = request.GET.get("category", "")
@@ -123,7 +124,7 @@ def inventory_list_view(request):
 
 
 @login_required
-@roles_required("ROLE_ADMIN", "ROLE_HOSPITAL_ADMIN", "ROLE_WAREHOUSE")
+@roles_required("ROLE_WAREHOUSE")
 @require_POST
 def update_reorder_level_view(request, inventory_id):
     inv = get_object_or_404(Inventory, pk=inventory_id)
@@ -158,10 +159,10 @@ def update_reorder_level_view(request, inventory_id):
 
 
 @login_required
-@roles_required("ROLE_ADMIN", "ROLE_HOSPITAL_ADMIN", "ROLE_WAREHOUSE")
+@roles_required("ROLE_WAREHOUSE")
 def receive_shipment_view(request):
     user = request.user
-    if _is_warehouse_officer(user) and not user.hospital_id:
+    if not user.hospital_id:
         messages.error(request, "No warehouse facility is assigned to your account.")
         return redirect("dashboard")
 
@@ -213,14 +214,17 @@ def receive_shipment_view(request):
             except Exception as exc:
                 messages.error(request, str(exc))
 
-    receipts_qs = SupplierReceipt.objects.select_related("receiving_hospital", "received_by").order_by("-created_at")
-    if _is_warehouse_officer(user) and user.hospital_id:
-        receipts_qs = receipts_qs.filter(receiving_hospital_id=user.hospital_id)
+    receipts_qs = (
+        SupplierReceipt.objects.filter(receiving_hospital_id=user.hospital_id)
+        .select_related("receiving_hospital", "received_by")
+        .order_by("-created_at")
+    )
 
     return render(
         request,
-        "myapp/inventory/warehouse_inventory.html",
+        "myapp/inventory/receive_shipment.html",
         {
+            "role_code": _role_code(user),
             "header_form": header_form,
             "item_formset": item_formset,
             "recent_receipts": receipts_qs[:15],
@@ -281,7 +285,7 @@ def batch_list_view(request):
 @login_required
 def commodity_list_view(request):
     role_code = _role_code(request)
-    can_manage_catalog = role_code in ("ROLE_ADMIN", "ROLE_HOSPITAL_ADMIN", "ROLE_WAREHOUSE")
+    can_manage_catalog = role_code in ("ROLE_ADMIN", "ROLE_HOSPITAL_ADMIN")
     commodities = Commodity.objects.select_related("category").order_by("name")
     return render(
         request,
@@ -295,7 +299,7 @@ def commodity_list_view(request):
 
 
 @login_required
-@roles_required("ROLE_ADMIN", "ROLE_HOSPITAL_ADMIN", "ROLE_WAREHOUSE")
+@roles_required("ROLE_ADMIN", "ROLE_HOSPITAL_ADMIN")
 def create_commodity_view(request):
     form = CommodityForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -315,7 +319,7 @@ def create_commodity_view(request):
         request,
         "myapp/inventory/commodities.html",
         {
-            "role_code": _role_code(request.user),
+            "role_code": _role_code(request),
             "form": form,
             "commodities": Commodity.objects.select_related("category").order_by("name"),
             "can_manage_catalog": True,

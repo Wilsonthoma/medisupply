@@ -1,11 +1,15 @@
 ﻿from datetime import timedelta
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.db.models import F, Sum
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from .models import (
+    AuditLog,
     BranchRequest,
     Delivery,
     Hospital,
@@ -16,6 +20,7 @@ from .models import (
     User,
 )
 from .permissions import roles_required
+from .services import get_client_ip
 
 
 @login_required
@@ -116,6 +121,52 @@ def dashboard_view(request):
 @login_required
 @roles_required("ROLE_ADMIN")
 def users_hospitals_view(request):
+    actor = request.user
+    role_code = getattr(getattr(actor, "role", None), "role_code", "") or ""
+
+    if request.method == "POST" and request.POST.get("action") == "reset_user_password":
+        target_user_id = request.POST.get("user_id")
+        new_password = request.POST.get("new_password") or ""
+        confirm_password = request.POST.get("confirm_password") or ""
+
+        target_user = get_object_or_404(
+            User.objects.select_related("role", "hospital"),
+            pk=target_user_id,
+        )
+
+        if not new_password:
+            messages.error(request, "Please enter a new password.")
+            return redirect("users_hospitals")
+
+        if new_password != confirm_password:
+            messages.error(request, "New password and confirmation password do not match.")
+            return redirect("users_hospitals")
+
+        try:
+            validate_password(new_password, user=target_user)
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+            return redirect("users_hospitals")
+
+        target_user.set_password(new_password)
+        target_user.save(update_fields=["password"])
+
+        try:
+            AuditLog.objects.create(
+                user=actor,
+                hospital=target_user.hospital or actor.hospital,
+                action="PASSWORD_RESET",
+                entity_name="User",
+                entity_id=str(target_user.pk),
+                description=f"Password reset for user '{target_user.username}' by '{actor.username}'.",
+                ip_address=get_client_ip(request),
+            )
+        except Exception:
+            pass
+
+        messages.success(request, f"Password updated for {target_user.username}.")
+        return redirect("users_hospitals")
+
     hospitals = Hospital.objects.select_related("parent_hospital").order_by(
         "facility_type", "name"
     )
@@ -124,7 +175,7 @@ def users_hospitals_view(request):
         request,
         "myapp/admin_mgmt/users_hospitals.html",
         {
-            "role_code": getattr(getattr(request.user, "role", None), "role_code", "") or "",
+            "role_code": role_code,
             "hospitals": hospitals,
             "users": users,
         },

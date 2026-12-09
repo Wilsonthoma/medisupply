@@ -1,8 +1,67 @@
-.ms-report-table th {
-    white-space: nowrap;
+/* ==========================================================================
+   MEDISUPPLY — Reports, Stock Movements, Notifications & Audit Logs
+   ========================================================================== */
+
+.ms-card {
+  background: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: var(--ms-radius);
+  box-shadow: var(--ms-shadow);
+  overflow: hidden;
 }
 
-.ms-report-filter-bar {
-    background-color: #f8fafc;
-    border-bottom: 1px solid var(--ms-border-subtle);
+.ms-btn-medical {
+  background: var(--ms-teal);
+  color: #ffffff;
+  border: 1px solid var(--ms-teal);
+  font-weight: 600;
+  border-radius: 7px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ms-btn-medical:hover,
+.ms-btn-medical:focus-visible {
+  background: var(--ms-teal-light);
+  border-color: var(--ms-teal-light);
+  color: #ffffff;
+}
+
+.ms-card .table th {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ms-slate);
+  white-space: nowrap;
+}
+
+.ms-card .table td {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#msMovementTypeChart,
+#msBalanceTrendChart {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ms-card .list-group-item {
+  border-color: var(--ms-border-subtle);
+  padding: 0.85rem 1.15rem;
+}
+
+@media (max-width: 575.98px) {
+  .ms-card .table th,
+  .ms-card .table td {
+    padding: 0.6rem 0.65rem;
+    font-size: 0.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ms-btn-medical {
+    transition: none;
+  }
 }

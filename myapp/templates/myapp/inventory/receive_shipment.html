@@ -11,14 +11,21 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <div>
         <h1 class="h4 mb-1">Receive Supplier Shipment</h1>
-        <p class="text-muted small mb-0">Record inbound medical supply batches and update facility stock</p>
+        <p class="text-muted small mb-0">Record incoming external supplier stock, batch numbers, and expiry dates for your warehouse</p>
     </div>
-    <a href="{% url 'inventory_list' %}" class="btn btn-sm btn-outline-secondary">Back to Inventory</a>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'inventory_list' %}" class="btn btn-sm btn-outline-secondary">Back to Warehouse Stock</a>
+        <a href="{% url 'batch_list' %}" class="btn btn-sm btn-outline-primary">FEFO Batches</a>
+    </div>
 </div>
 
+{% if role_code == 'ROLE_WAREHOUSE' %}
 <div class="card ms-card mb-4">
+    <div class="card-header bg-white py-3">
+        <h2 class="h6 mb-0">Shipment Receipt Details</h2>
+    </div>
     <div class="card-body">
-        <form method="post" novalidate>
+        <form method="post" action="{% url 'receive_shipment' %}" novalidate>
             {% csrf_token %}
             {{ item_formset.management_form }}
 
@@ -30,65 +37,51 @@
 
             {% if item_formset.non_form_errors %}
             <div class="alert alert-danger small">
-                {% for err in item_formset.non_form_errors %}<div>{{ err }}</div>{% endfor %}
+                {% for err in item_formset.non_field_errors %}<div>{{ err }}</div>{% endfor %}
             </div>
             {% endif %}
 
             <div class="row g-3 mb-4">
+                {% for field in header_form %}
                 <div class="col-12 col-md-4">
-                    <label for="{{ header_form.receiving_hospital.id_for_label }}" class="form-label small fw-semibold">Receiving Facility</label>
-                    {{ header_form.receiving_hospital }}
-                    {% if header_form.receiving_hospital.errors %}
-                    <div class="text-danger small mt-1">{{ header_form.receiving_hospital.errors|join:", " }}</div>
+                    <label for="{{ field.id_for_label }}" class="form-label small fw-semibold">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.errors %}
+                    <div class="text-danger small mt-1">{{ field.errors|join:", " }}</div>
                     {% endif %}
                 </div>
-                <div class="col-12 col-md-4">
-                    <label for="{{ header_form.supplier_name.id_for_label }}" class="form-label small fw-semibold">Supplier Name</label>
-                    {{ header_form.supplier_name }}
-                    {% if header_form.supplier_name.errors %}
-                    <div class="text-danger small mt-1">{{ header_form.supplier_name.errors|join:", " }}</div>
-                    {% endif %}
-                </div>
-                <div class="col-12 col-md-4">
-                    <label for="{{ header_form.receipt_date.id_for_label }}" class="form-label small fw-semibold">Receipt Date</label>
-                    {{ header_form.receipt_date }}
-                    {% if header_form.receipt_date.errors %}
-                    <div class="text-danger small mt-1">{{ header_form.receipt_date.errors|join:", " }}</div>
-                    {% endif %}
-                </div>
-                <div class="col-12 col-md-6">
-                    <label for="{{ header_form.delivery_note_ref.id_for_label }}" class="form-label small fw-semibold">Delivery Note Reference</label>
-                    {{ header_form.delivery_note_ref }}
-                </div>
-                <div class="col-12 col-md-6">
-                    <label for="{{ header_form.remarks.id_for_label }}" class="form-label small fw-semibold">Remarks</label>
-                    {{ header_form.remarks }}
-                </div>
+                {% endfor %}
             </div>
 
-            <h2 class="h6 mb-3">Shipment Batch Line Items</h2>
-            <div id="msExpiryWarningHint" class="form-text mb-2"></div>
-
+            <h3 class="h6 mb-3">Received Commodity Batches</h3>
             <div class="table-responsive mb-3">
                 <table class="table table-bordered align-middle">
                     <thead class="table-light">
                         <tr>
-                            <th>Commodity</th>
-                            <th>Batch Number</th>
-                            <th>Expiry Date</th>
-                            <th>Quantity Received</th>
-                            <th>Unit Cost</th>
+                            {% for sub_field in item_formset.empty_form.visible_fields %}
+                            {% if sub_field.name != 'DELETE' %}
+                            <th>{{ sub_field.label }}</th>
+                            {% endif %}
+                            {% endfor %}
                             {% if item_formset.can_delete %}<th>Remove</th>{% endif %}
                         </tr>
                     </thead>
                     <tbody>
                         {% for item_form in item_formset %}
                         <tr>
-                            <td>{{ item_form.commodity }}</td>
-                            <td>{{ item_form.batch_number }}</td>
-                            <td>{{ item_form.expiry_date }}</td>
-                            <td>{{ item_form.quantity_received }}</td>
-                            <td>{{ item_form.unit_cost }}</td>
+                            {% for sub_field in item_form.visible_fields %}
+                            {% if sub_field.name != 'DELETE' %}
+                            <td>
+                                {{ sub_field }}
+                                {% if sub_field.errors %}
+                                <div class="text-danger small mt-1">{{ sub_field.errors|join:", " }}</div>
+                                {% endif %}
+                            </td>
+                            {% endif %}
+                            {% endfor %}
+                            {% if item_form.non_field_errors %}
+                            <td><div class="text-danger small">{{ item_form.non_field_errors|join:", " }}</div></td>
+                            {% endif %}
                             {% if item_formset.can_delete %}
                             <td class="text-center">{{ item_form.DELETE }}</td>
                             {% endif %}
@@ -98,23 +91,28 @@
                 </table>
             </div>
 
-            <button type="submit" class="btn ms-btn-medical fw-semibold">Record Shipment &amp; Update Stock</button>
+            <button type="submit" class="btn ms-btn-medical fw-semibold">Record Shipment Receipt</button>
         </form>
     </div>
 </div>
+{% else %}
+<div class="alert alert-warning">
+    Supplier shipment intake is restricted to Warehouse Officers.
+</div>
+{% endif %}
 
-{% if recent_receipts %}
+{% if recent_receipts is not None %}
 <div class="card ms-card">
     <div class="card-header bg-white py-3">
-        <h2 class="h6 mb-0">Recent Supplier Receipts</h2>
+        <h2 class="h6 mb-0">Recent Warehouse Receipts</h2>
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr>
                     <th>Receipt No.</th>
-                    <th>Supplier</th>
                     <th>Facility</th>
+                    <th>Supplier</th>
                     <th>Receipt Date</th>
                     <th>Received By</th>
                 </tr>
@@ -123,10 +121,14 @@
                 {% for rcpt in recent_receipts %}
                 <tr>
                     <td class="small fw-semibold">{{ rcpt.receipt_number }}</td>
-                    <td>{{ rcpt.supplier_name }}</td>
                     <td>{{ rcpt.receiving_hospital.name }}</td>
+                    <td>{{ rcpt.supplier_name }}</td>
                     <td>{{ rcpt.receipt_date|date:"d M Y" }}</td>
-                    <td class="small text-muted">{{ rcpt.received_by.get_full_name|default:rcpt.received_by.username }}</td>
+                    <td class="small">{{ rcpt.received_by.get_full_name|default:rcpt.received_by.username }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">No receipts found.</td>
                 </tr>
                 {% endfor %}
             </tbody>
