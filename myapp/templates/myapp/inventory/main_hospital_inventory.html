@@ -1,7 +1,7 @@
-﻿{% extends "myapp/base.html" %}
+{% extends "myapp/base.html" %}
 {% load static %}
 
-{% block title %}Facility Inventory{% endblock %}
+{% block title %}Main Hospital &amp; Network Inventory{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'myapp/css/inventory.css' %}">
@@ -10,22 +10,55 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <div>
-        <h1 class="h4 mb-1">Facility Inventory Balances</h1>
-        <p class="text-muted small mb-0">On-hand, reserved, available stock and reorder thresholds</p>
+        <h1 class="h4 mb-1">Main Hospital &amp; Network Inventory</h1>
+        <p class="text-muted small mb-0">Facility stock balances, reorder thresholds, and expiry alerts</p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex gap-2 flex-wrap">
         <a href="{% url 'batch_list' %}" class="btn btn-sm btn-outline-primary">View Batches (FEFO)</a>
         <a href="{% url 'commodity_list' %}" class="btn btn-sm btn-outline-secondary">Commodity Catalog</a>
-        {% if user.role and user.role.role_code != 'ROLE_BRANCH_OFFICER' %}
         <a href="{% url 'receive_shipment' %}" class="btn btn-sm ms-btn-medical">Receive Shipment</a>
-        {% endif %}
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card ms-card h-100">
+            <div class="card-body py-3">
+                <div class="small text-muted">Total On Hand</div>
+                <div class="h5 mb-0 fw-semibold">{{ total_on_hand|default:0 }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card ms-card h-100">
+            <div class="card-body py-3">
+                <div class="small text-muted">Reserved Stock</div>
+                <div class="h5 mb-0 fw-semibold">{{ total_reserved|default:0 }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card ms-card h-100">
+            <div class="card-body py-3">
+                <div class="small text-muted">Low Stock Items</div>
+                <div class="h5 mb-0 fw-semibold text-warning">{{ low_stock_count|default:0 }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card ms-card h-100">
+            <div class="card-body py-3">
+                <div class="small text-muted">Expiring (&le;60d)</div>
+                <div class="h5 mb-0 fw-semibold text-danger">{{ expiring_soon_count|default:0 }}</div>
+            </div>
+        </div>
     </div>
 </div>
 
 <div class="card ms-card mb-4">
     <div class="card-body">
         <form method="get" class="row g-2 align-items-end">
-            {% if user.role and user.role.role_code != 'ROLE_BRANCH_OFFICER' %}
+            {% if show_facility_filter %}
             <div class="col-12 col-md-4">
                 <label for="msFilterFacility" class="form-label small mb-1">Facility</label>
                 <select name="facility" id="msFilterFacility" class="form-select form-select-sm">
@@ -76,7 +109,7 @@
                     <th class="text-end">Reserved</th>
                     <th class="text-end">Available</th>
                     <th class="text-end">Reorder Level</th>
-                    {% if user.role and user.role.role_code != 'ROLE_BRANCH_OFFICER' %}
+                    {% if can_edit_reorder %}
                     <th>Update Reorder</th>
                     {% endif %}
                 </tr>
@@ -94,7 +127,7 @@
                     <td class="text-end">{{ item.reserved_quantity }}</td>
                     <td class="text-end">{{ item.available_quantity }}</td>
                     <td class="text-end">{{ item.reorder_level }}</td>
-                    {% if user.role and user.role.role_code != 'ROLE_BRANCH_OFFICER' %}
+                    {% if can_edit_reorder %}
                     <td>
                         <form method="post" action="{% url 'update_reorder_level' item.pk %}" class="d-flex gap-1">
                             {% csrf_token %}
@@ -108,7 +141,9 @@
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="8" class="text-center text-muted py-4">No inventory records match the selected filters.</td>
+                    <td colspan="{% if can_edit_reorder %}8{% else %}7{% endif %}" class="text-center text-muted py-4">
+                        No inventory records match the selected filters.
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>

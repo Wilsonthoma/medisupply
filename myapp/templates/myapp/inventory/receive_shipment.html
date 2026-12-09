@@ -1,0 +1,141 @@
+{% extends "myapp/base.html" %}
+{% load static %}
+
+{% block title %}Receive Supplier Shipment{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'myapp/css/inventory.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h1 class="h4 mb-1">Receive Supplier Shipment</h1>
+        <p class="text-muted small mb-0">Record inbound medical supply batches and update facility stock</p>
+    </div>
+    <a href="{% url 'inventory_list' %}" class="btn btn-sm btn-outline-secondary">Back to Inventory</a>
+</div>
+
+<div class="card ms-card mb-4">
+    <div class="card-body">
+        <form method="post" novalidate>
+            {% csrf_token %}
+            {{ item_formset.management_form }}
+
+            {% if header_form.non_field_errors %}
+            <div class="alert alert-danger small">
+                {% for err in header_form.non_field_errors %}<div>{{ err }}</div>{% endfor %}
+            </div>
+            {% endif %}
+
+            {% if item_formset.non_form_errors %}
+            <div class="alert alert-danger small">
+                {% for err in item_formset.non_form_errors %}<div>{{ err }}</div>{% endfor %}
+            </div>
+            {% endif %}
+
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-md-4">
+                    <label for="{{ header_form.receiving_hospital.id_for_label }}" class="form-label small fw-semibold">Receiving Facility</label>
+                    {{ header_form.receiving_hospital }}
+                    {% if header_form.receiving_hospital.errors %}
+                    <div class="text-danger small mt-1">{{ header_form.receiving_hospital.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+                <div class="col-12 col-md-4">
+                    <label for="{{ header_form.supplier_name.id_for_label }}" class="form-label small fw-semibold">Supplier Name</label>
+                    {{ header_form.supplier_name }}
+                    {% if header_form.supplier_name.errors %}
+                    <div class="text-danger small mt-1">{{ header_form.supplier_name.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+                <div class="col-12 col-md-4">
+                    <label for="{{ header_form.receipt_date.id_for_label }}" class="form-label small fw-semibold">Receipt Date</label>
+                    {{ header_form.receipt_date }}
+                    {% if header_form.receipt_date.errors %}
+                    <div class="text-danger small mt-1">{{ header_form.receipt_date.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+                <div class="col-12 col-md-6">
+                    <label for="{{ header_form.delivery_note_ref.id_for_label }}" class="form-label small fw-semibold">Delivery Note Reference</label>
+                    {{ header_form.delivery_note_ref }}
+                </div>
+                <div class="col-12 col-md-6">
+                    <label for="{{ header_form.remarks.id_for_label }}" class="form-label small fw-semibold">Remarks</label>
+                    {{ header_form.remarks }}
+                </div>
+            </div>
+
+            <h2 class="h6 mb-3">Shipment Batch Line Items</h2>
+            <div id="msExpiryWarningHint" class="form-text mb-2"></div>
+
+            <div class="table-responsive mb-3">
+                <table class="table table-bordered align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Commodity</th>
+                            <th>Batch Number</th>
+                            <th>Expiry Date</th>
+                            <th>Quantity Received</th>
+                            <th>Unit Cost</th>
+                            {% if item_formset.can_delete %}<th>Remove</th>{% endif %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item_form in item_formset %}
+                        <tr>
+                            <td>{{ item_form.commodity }}</td>
+                            <td>{{ item_form.batch_number }}</td>
+                            <td>{{ item_form.expiry_date }}</td>
+                            <td>{{ item_form.quantity_received }}</td>
+                            <td>{{ item_form.unit_cost }}</td>
+                            {% if item_formset.can_delete %}
+                            <td class="text-center">{{ item_form.DELETE }}</td>
+                            {% endif %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <button type="submit" class="btn ms-btn-medical fw-semibold">Record Shipment &amp; Update Stock</button>
+        </form>
+    </div>
+</div>
+
+{% if recent_receipts %}
+<div class="card ms-card">
+    <div class="card-header bg-white py-3">
+        <h2 class="h6 mb-0">Recent Supplier Receipts</h2>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Receipt No.</th>
+                    <th>Supplier</th>
+                    <th>Facility</th>
+                    <th>Receipt Date</th>
+                    <th>Received By</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for rcpt in recent_receipts %}
+                <tr>
+                    <td class="small fw-semibold">{{ rcpt.receipt_number }}</td>
+                    <td>{{ rcpt.supplier_name }}</td>
+                    <td>{{ rcpt.receiving_hospital.name }}</td>
+                    <td>{{ rcpt.receipt_date|date:"d M Y" }}</td>
+                    <td class="small text-muted">{{ rcpt.received_by.get_full_name|default:rcpt.received_by.username }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'myapp/js/inventory.js' %}"></script>
+{% endblock %}

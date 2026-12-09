@@ -1,4 +1,4 @@
-﻿{% extends "myapp/base.html" %}
+{% extends "myapp/base.html" %}
 {% load static %}
 
 {% block title %}Commodity Catalog{% endblock %}
@@ -17,7 +17,7 @@
 </div>
 
 <div class="row g-4">
-    {% if form %}
+    {% if form and can_manage_catalog %}
     <div class="col-12 col-lg-4">
         <div class="card ms-card">
             <div class="card-header bg-white py-3">
@@ -26,6 +26,11 @@
             <div class="card-body">
                 <form method="post" novalidate>
                     {% csrf_token %}
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger py-2 small">
+                        {% for err in form.non_field_errors %}<div>{{ err }}</div>{% endfor %}
+                    </div>
+                    {% endif %}
                     {{ form.as_p }}
                     <button type="submit" class="btn btn-sm ms-btn-medical w-100">Save Commodity</button>
                 </form>
@@ -34,7 +39,7 @@
     </div>
     {% endif %}
 
-    <div class="col-12 {% if form %}col-lg-8{% endif %}">
+    <div class="col-12 {% if form and can_manage_catalog %}col-lg-8{% endif %}">
         <div class="card ms-card">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">

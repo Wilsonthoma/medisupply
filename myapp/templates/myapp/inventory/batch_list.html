@@ -1,0 +1,129 @@
+{% extends "myapp/base.html" %}
+{% load static %}
+
+{% block title %}Inventory Batches (FEFO){% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'myapp/css/inventory.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h1 class="h4 mb-1">Inventory Batches &amp; Expiry Schedule</h1>
+        <p class="text-muted small mb-0">Ordered by earliest expiry date for First Expiry, First Out (FEFO)</p>
+    </div>
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+        <div class="ms-fefo-legend small">
+            <span><span class="badge bg-success">OK</span> Available</span>
+            <span><span class="badge bg-warning text-dark">LOW</span> Low stock</span>
+            <span><span class="badge bg-danger">EXPIRED</span> Blocked</span>
+        </div>
+        <a href="{% url 'inventory_list' %}" class="btn btn-sm btn-outline-secondary">Back to Inventory</a>
+    </div>
+</div>
+
+<div class="card ms-card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            {% if show_facility_filter %}
+            <div class="col-12 col-md-3">
+                <label for="msBatchFacility" class="form-label small mb-1">Facility</label>
+                <select name="facility" id="msBatchFacility" class="form-select form-select-sm">
+                    <option value="">All Active Facilities</option>
+                    {% for h in hospitals %}
+                    <option value="{{ h.pk }}" {% if selected_facility == h.pk|stringformat:"s" %}selected{% endif %}>
+                        {{ h.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+            <div class="col-12 {% if show_facility_filter %}col-md-2{% else %}col-md-3{% endif %}">
+                <label for="msBatchStatus" class="form-label small mb-1">Batch Status</label>
+                <select name="status" id="msBatchStatus" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                    <option value="AVAILABLE" {% if status_filter == 'AVAILABLE' %}selected{% endif %}>Available</option>
+                    <option value="LOW_STOCK" {% if status_filter == 'LOW_STOCK' %}selected{% endif %}>Low Stock</option>
+                    <option value="EXPIRED" {% if status_filter == 'EXPIRED' %}selected{% endif %}>Expired</option>
+                    <option value="QUARANTINED" {% if status_filter == 'QUARANTINED' %}selected{% endif %}>Quarantined</option>
+                    <option value="DEPLETED" {% if status_filter == 'DEPLETED' %}selected{% endif %}>Depleted</option>
+                </select>
+            </div>
+            <div class="col-12 {% if show_facility_filter %}col-md-2{% else %}col-md-3{% endif %}">
+                <label for="msExpiringWithin" class="form-label small mb-1">Expiring Within (Days)</label>
+                <select name="expiring_within" id="msExpiringWithin" class="form-select form-select-sm">
+                    <option value="">Any Expiry Date</option>
+                    <option value="30" {% if expiring_within == '30' %}selected{% endif %}>30 Days</option>
+                    <option value="60" {% if expiring_within == '60' %}selected{% endif %}>60 Days</option>
+                    <option value="90" {% if expiring_within == '90' %}selected{% endif %}>90 Days</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-3">
+                <label for="msInventorySearch" class="form-label small mb-1">Quick Search</label>
+                <input
+                    type="search"
+                    id="msInventorySearch"
+                    class="form-control form-control-sm"
+                    placeholder="Item, batch code, facility..."
+                >
+            </div>
+            <div class="col-12 col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary w-100">Apply</button>
+                <a href="{% url 'batch_list' %}" class="btn btn-sm btn-outline-secondary">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card ms-card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Facility</th>
+                    <th>Commodity</th>
+                    <th>Batch No.</th>
+                    <th>Expiry Date</th>
+                    <th class="text-end">On Hand</th>
+                    <th class="text-end">Reserved</th>
+                    <th class="text-end">Available</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for batch in batches %}
+                <tr data-batch-row
+                    class="{% if batch.expiry_date < today or batch.batch_status == 'EXPIRED' %}ms-batch-expired{% elif batch.batch_status == 'LOW_STOCK' %}ms-stock-low{% endif %}">
+                    <td>{{ batch.hospital.name }}</td>
+                    <td class="fw-semibold">{{ batch.commodity.name }}</td>
+                    <td class="small">{{ batch.batch_number }}</td>
+                    <td>{{ batch.expiry_date|date:"d M Y" }}</td>
+                    <td class="text-end fw-semibold">{{ batch.quantity_on_hand }}</td>
+                    <td class="text-end">{{ batch.reserved_quantity }}</td>
+                    <td class="text-end">{{ batch.available_quantity }}</td>
+                    <td>
+                        <span class="badge
+                            {% if batch.batch_status == 'EXPIRED' or batch.expiry_date < today %}bg-danger
+                            {% elif batch.batch_status == 'LOW_STOCK' %}bg-warning text-dark
+                            {% elif batch.batch_status == 'QUARANTINED' %}bg-dark
+                            {% elif batch.batch_status == 'DEPLETED' %}bg-secondary
+                            {% else %}bg-success{% endif %}">
+                            {{ batch.get_batch_status_display }}
+                        </span>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center text-muted py-4">No inventory batches found.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'myapp/js/inventory.js' %}"></script>
+{% endblock %}
