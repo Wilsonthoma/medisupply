@@ -564,6 +564,7 @@ class Notification(models.Model):
         DISCREPANCY_ALERT = "DISCREPANCY_ALERT", "Discrepancy Alert"
         LOW_STOCK = "LOW_STOCK", "Low Stock"
         EXPIRY_ALERT = "EXPIRY_ALERT", "Expiry Alert"
+        PASSWORD_RESET_REQUEST = "PASSWORD_RESET_REQUEST", "Password Reset Request"
 
     notification_id = models.BigAutoField(primary_key=True)
     recipient = models.ForeignKey(

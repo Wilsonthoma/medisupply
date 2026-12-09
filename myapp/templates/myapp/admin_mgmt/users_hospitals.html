@@ -13,6 +13,112 @@
     <p class="text-muted small mb-0">Main hospital, linked Nakuru County branch facilities, and role assignments</p>
 </div>
 
+{% if pending_password_requests %}
+<div class="card ms-card border-warning mb-4">
+    <div class="card-header bg-warning-subtle py-3 d-flex justify-content-between align-items-center">
+        <h2 class="h6 mb-0">Pending Password Reset Requests ({{ pending_password_requests|length }})</h2>
+        <span class="badge text-bg-warning">Action Required</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Username</th>
+                    <th>Email</th>
+                    <th>Facility</th>
+                    <th>Reason / Notes</th>
+                    <th>Requested</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for req in pending_password_requests %}
+                <tr>
+                    <td class="small fw-semibold">{{ req.username }}</td>
+                    <td class="small">{{ req.email }}</td>
+                    <td class="small">{{ req.facility.name|default:"-" }}</td>
+                    <td class="small">{{ req.notes }}</td>
+                    <td class="small text-muted">{{ req.created_at|date:"d M Y H:i" }}</td>
+                    <td class="text-end">
+                        <div class="d-inline-flex gap-2">
+                            {% for u in users %}
+                                {% if u.username|lower == req.username|lower %}
+                                <button
+                                    type="button"
+                                    class="btn btn-sm ms-btn-medical"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#resetPasswordModal"
+                                    data-user-id="{{ u.pk }}"
+                                    data-username="{{ u.username }}"
+                                >
+                                    Reset Password
+                                </button>
+                                {% endif %}
+                            {% endfor %}
+                            <form method="post" action="{% url 'users_hospitals' %}" class="m-0">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="dismiss_password_request">
+                                <input type="hidden" name="request_id" value="{{ req.pk }}">
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">Dismiss</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<div class="card ms-card mb-4">
+    <div class="card-header bg-white py-3">
+        <h2 class="h6 mb-0">Reset User Password</h2>
+    </div>
+    <div class="card-body">
+        <form method="post" action="{% url 'users_hospitals' %}" class="row g-3 align-items-end">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="reset_user_password">
+            <div class="col-md-4">
+                <label for="inlineResetUserSelect" class="form-label small fw-semibold">User Account</label>
+                <select name="user_id" id="inlineResetUserSelect" class="form-select form-select-sm" required>
+                    <option value="">Select user...</option>
+                    {% for u in users %}
+                    <option value="{{ u.pk }}" {% if preselected_user and preselected_user.pk == u.pk %}selected{% endif %}>
+                        {{ u.username }} — {{ u.full_name|default:u.username }} ({{ u.role.role_name|default:"No Role" }})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="inlineNewPassword" class="form-label small fw-semibold">New Password</label>
+                <input
+                    type="password"
+                    name="new_password"
+                    id="inlineNewPassword"
+                    class="form-control form-control-sm"
+                    autocomplete="new-password"
+                    required
+                >
+            </div>
+            <div class="col-md-3">
+                <label for="inlineConfirmPassword" class="form-label small fw-semibold">Confirm Password</label>
+                <input
+                    type="password"
+                    name="confirm_password"
+                    id="inlineConfirmPassword"
+                    class="form-control form-control-sm"
+                    autocomplete="new-password"
+                    required
+                >
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-sm ms-btn-medical w-100 fw-semibold">Save Password</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div class="card ms-card mb-4">
     <div class="card-header bg-white py-3">
         <h2 class="h6 mb-0">Health Facilities</h2>
@@ -67,7 +173,7 @@
             </thead>
             <tbody>
                 {% for u in users %}
-                <tr>
+                <tr {% if preselected_user and preselected_user.pk == u.pk %}class="table-warning"{% endif %}>
                     <td class="small fw-semibold">{{ u.username }}</td>
                     <td>{{ u.full_name|default:u.get_full_name|default:u.username }}</td>
                     <td class="small">{{ u.role.role_name|default:"-" }}</td>
@@ -96,7 +202,17 @@
     </div>
 </div>
 
-<div class="modal fade" id="resetPasswordModal" tabindex="-1" aria-labelledby="resetPasswordModalLabel" aria-hidden="true">
+<div
+    class="modal fade"
+    id="resetPasswordModal"
+    tabindex="-1"
+    aria-labelledby="resetPasswordModalLabel"
+    aria-hidden="true"
+    {% if preselected_user %}
+    data-preselected-user-id="{{ preselected_user.pk }}"
+    data-preselected-username="{{ preselected_user.username|escape }}"
+    {% endif %}
+>
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <form method="post" action="{% url 'users_hospitals' %}" id="resetPasswordForm">
@@ -148,20 +264,4 @@
 
 {% block extra_js %}
 <script src="{% static 'myapp/js/admin_mgmt.js' %}"></script>
-<script>
-document.addEventListener("DOMContentLoaded", function () {
-    const modalEl = document.getElementById("resetPasswordModal");
-    if (!modalEl) return;
-
-    modalEl.addEventListener("show.bs.modal", function (event) {
-        const button = event.relatedTarget;
-        if (!button) return;
-
-        document.getElementById("resetUserIdInput").value = button.getAttribute("data-user-id") || "";
-        document.getElementById("resetTargetUsername").textContent = button.getAttribute("data-username") || "";
-        document.getElementById("id_new_password").value = "";
-        document.getElementById("id_confirm_password").value = "";
-    });
-});
-</script>
 {% endblock %}

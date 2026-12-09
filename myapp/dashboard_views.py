@@ -167,6 +167,19 @@ def users_hospitals_view(request):
         messages.success(request, f"Password updated for {target_user.username}.")
         return redirect("users_hospitals")
 
+    reset_username = (request.GET.get("reset_username") or "").strip()
+    preselected_user = (
+        User.objects.select_related("role", "hospital")
+        .filter(username__iexact=reset_username)
+        .first()
+        if reset_username
+        else None
+    )
+
+    notif_id = request.GET.get("notif_id")
+    if notif_id:
+        Notification.objects.filter(pk=notif_id, recipient=actor).update(is_read=True)
+
     hospitals = Hospital.objects.select_related("parent_hospital").order_by(
         "facility_type", "name"
     )
@@ -178,5 +191,6 @@ def users_hospitals_view(request):
             "role_code": role_code,
             "hospitals": hospitals,
             "users": users,
+            "preselected_user": preselected_user,
         },
     )

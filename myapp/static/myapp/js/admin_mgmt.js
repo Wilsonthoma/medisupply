@@ -23,13 +23,18 @@
     if (modalEl) {
         modalEl.addEventListener("show.bs.modal", (event) => {
             const button = event.relatedTarget;
-            if (!button) return;
+            const preselectedUserId = modalEl.dataset.preselectedUserId || "";
+            const preselectedUsername = modalEl.dataset.preselectedUsername || "";
 
             if (userIdInput) {
-                userIdInput.value = button.getAttribute("data-user-id") || "";
+                userIdInput.value = button
+                    ? (button.getAttribute("data-user-id") || "")
+                    : preselectedUserId;
             }
             if (targetUsernameEl) {
-                targetUsernameEl.textContent = button.getAttribute("data-username") || "";
+                targetUsernameEl.textContent = button
+                    ? (button.getAttribute("data-username") || "")
+                    : preselectedUsername;
             }
             [newPasswordInput, confirmPasswordInput].forEach((input) => {
                 if (!input) return;
@@ -37,6 +42,12 @@
                 input.classList.remove("is-invalid");
             });
         });
+
+        if (modalEl.dataset.preselectedUserId) {
+            if (window.bootstrap && window.bootstrap.Modal) {
+                window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+        }
     }
 
     if (resetForm && newPasswordInput && confirmPasswordInput) {

@@ -6,7 +6,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from .forms import LoginForm
-from .models import AuditLog, Hospital, PasswordChangeRequest
+from .models import AuditLog, Hospital, Notification, PasswordChangeRequest
 
 User = get_user_model()
 
@@ -106,16 +106,38 @@ def request_password_change_view(request):
     )
 
     matched_user = User.objects.filter(username__iexact=username).first()
+    target_hospital = facility or (matched_user.hospital if matched_user else None)
+    canonical_username = matched_user.username if matched_user else username
+
     if matched_user:
         AuditLog.objects.create(
             user=matched_user,
-            hospital=facility or matched_user.hospital,
+            hospital=target_hospital,
             action="PASSWORD_RESET_REQUEST",
             entity_name="PasswordChangeRequest",
             entity_id=str(req_obj.pk),
-            description=f"Password change requested for '{username}' ({email}).",
+            description=f"Password change requested for '{canonical_username}' ({email}).",
             ip_address=_get_client_ip(request),
         )
+
+    admin_users = User.objects.filter(role__role_code="ROLE_ADMIN", is_active=True)
+    facility_label = target_hospital.name if target_hospital else "Unassigned Facility"
+    Notification.objects.bulk_create(
+        [
+            Notification(
+                recipient=admin,
+                hospital=target_hospital,
+                title=f"Password Reset Request: {canonical_username}",
+                message=(
+                    f"User '{canonical_username}' ({email}, {facility_label}) requested a password reset. "
+                    f"Reason: {notes[:280]}"
+                ),
+                notification_type=Notification.NotificationType.PASSWORD_RESET_REQUEST,
+                reference_code=canonical_username,
+            )
+            for admin in admin_users
+        ]
+    )
 
     messages.success(
         request,
