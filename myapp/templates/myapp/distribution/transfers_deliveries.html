@@ -8,12 +8,13 @@
 {% endblock %}
 
 {% block content %}
+{% with role_code=user.role.role_code|default:'' %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <div>
         <h1 class="h4 mb-1">Stock Transfers &amp; Delivery Confirmation</h1>
         <p class="text-muted small mb-0">FEFO batch dispatches and receiving facility discrepancy verification</p>
     </div>
-    {% if user.role and user.role.role_code != 'ROLE_BRANCH_OFFICER' and not dispatch_form %}
+    {% if role_code != 'ROLE_BRANCH_OFFICER' and not dispatch_form %}
     <a href="{% url 'dispatch_transfer' %}" class="btn btn-sm ms-btn-medical">Dispatch Stock Transfer</a>
     {% endif %}
 </div>
@@ -26,7 +27,52 @@
     <div class="card-body">
         <form method="post" novalidate>
             {% csrf_token %}
-            {{ dispatch_form.as_p }}
+            {% if dispatch_form.non_field_errors %}
+            <div class="alert alert-danger py-2 small">
+                {% for err in dispatch_form.non_field_errors %}
+                <div>{{ err }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <div class="row g-3 mb-3">
+                <div class="col-12 col-md-4">
+                    <label for="{{ dispatch_form.branch_request.id_for_label }}" class="form-label small fw-semibold">Approved Requisition (Optional)</label>
+                    {{ dispatch_form.branch_request }}
+                    {% if dispatch_form.branch_request.errors %}
+                    <div class="text-danger small mt-1">{{ dispatch_form.branch_request.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+                <div class="col-12 col-md-4">
+                    <label for="{{ dispatch_form.source_hospital.id_for_label }}" class="form-label small fw-semibold">Source Hub</label>
+                    {{ dispatch_form.source_hospital }}
+                    {% if dispatch_form.source_hospital.errors %}
+                    <div class="text-danger small mt-1">{{ dispatch_form.source_hospital.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+                <div class="col-12 col-md-4">
+                    <label for="{{ dispatch_form.destination_hospital.id_for_label }}" class="form-label small fw-semibold">Destination Branch</label>
+                    {{ dispatch_form.destination_hospital }}
+                    {% if dispatch_form.destination_hospital.errors %}
+                    <div class="text-danger small mt-1">{{ dispatch_form.destination_hospital.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+                <div class="col-12 col-md-4">
+                    <label for="{{ dispatch_form.dispatch_date.id_for_label }}" class="form-label small fw-semibold">Dispatch Date</label>
+                    {{ dispatch_form.dispatch_date }}
+                    {% if dispatch_form.dispatch_date.errors %}
+                    <div class="text-danger small mt-1">{{ dispatch_form.dispatch_date.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+                <div class="col-12 col-md-8">
+                    <label for="{{ dispatch_form.notes.id_for_label }}" class="form-label small fw-semibold">Dispatch Notes</label>
+                    {{ dispatch_form.notes }}
+                    {% if dispatch_form.notes.errors %}
+                    <div class="text-danger small mt-1">{{ dispatch_form.notes.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+            </div>
+
             <button type="submit" class="btn ms-btn-medical fw-semibold">Dispatch Transfer</button>
         </form>
     </div>
@@ -41,11 +87,20 @@
     <div class="card-body">
         <form method="post" novalidate>
             {% csrf_token %}
+            {% if confirm_form and confirm_form.non_field_errors %}
+            <div class="alert alert-danger py-2 small">
+                {% for err in confirm_form.non_field_errors %}
+                <div>{{ err }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
             <div class="mb-3" style="max-width: 260px;">
-                <label for="id_delivery_date" class="form-label">Delivery Date</label>
+                <label for="id_delivery_date" class="form-label small fw-semibold">Delivery Date</label>
+                {% now "Y-m-d" as today_str %}
                 <input type="date" name="delivery_date" id="id_delivery_date"
-                       value="{{ active_delivery.delivery_date|date:'Y-m-d' }}"
-                       class="form-control" required>
+                       value="{{ active_delivery.delivery_date|date:'Y-m-d'|default:today_str }}"
+                       class="form-control form-control-sm" required>
             </div>
             <div class="table-responsive mb-3">
                 <table class="table table-bordered align-middle">
@@ -61,25 +116,27 @@
                     </thead>
                     <tbody>
                         {% for item in active_delivery.items.all %}
+                        {% with item_id=item.delivery_item_id %}
                         <tr>
                             <td>{{ item.commodity.name }}</td>
                             <td class="small">{{ item.batch.batch_number }}</td>
                             <td class="text-end">{{ item.dispatched_quantity }}</td>
                             <td>
-                                <input type="number" name="received_qty_{{ item.pk }}"
+                                <input type="number" name="received_qty_{{ item_id }}"
                                        min="0" max="{{ item.dispatched_quantity }}"
                                        value="{{ item.dispatched_quantity }}"
                                        data-dispatched-qty="{{ item.dispatched_quantity }}"
-                                       data-diff-target="msDiff_{{ item.pk }}"
+                                       data-diff-target="msDiff_{{ item_id }}"
                                        class="form-control form-control-sm" style="width: 100px;" required>
                             </td>
-                            <td class="text-end" id="msDiff_{{ item.pk }}">0</td>
+                            <td class="text-end" id="msDiff_{{ item_id }}">0</td>
                             <td>
-                                <input type="text" name="discrepancy_reason_{{ item.pk }}"
+                                <input type="text" name="discrepancy_reason_{{ item_id }}"
                                        class="form-control form-control-sm"
                                        placeholder="Required if shortage occurs">
                             </td>
                         </tr>
+                        {% endwith %}
                         {% endfor %}
                     </tbody>
                 </table>
@@ -145,10 +202,12 @@
                             <td>{{ dlv.receiving_hospital.name }}</td>
                             <td><span class="badge bg-secondary">{{ dlv.get_status_display }}</span></td>
                             <td>
-                                {% if dlv.status == 'AWAITING_CONFIRMATION' %}
+                                {% if dlv.status == 'AWAITING_CONFIRMATION' and role_code != 'ROLE_WAREHOUSE' %}
                                 <a href="{% url 'confirm_delivery' dlv.pk %}" class="btn btn-sm btn-outline-success">
                                     Confirm
                                 </a>
+                                {% elif dlv.status == 'AWAITING_CONFIRMATION' %}
+                                <span class="small text-muted">Awaiting Branch</span>
                                 {% else %}
                                 <span class="small text-muted">Confirmed</span>
                                 {% endif %}
@@ -165,6 +224,7 @@
         </div>
     </div>
 </div>
+{% endwith %}
 {% endblock %}
 
 {% block extra_js %}

@@ -21,6 +21,7 @@ from .permissions import roles_required
 @login_required
 def dashboard_view(request):
     user = request.user
+    role_code = getattr(getattr(user, "role", None), "role_code", "") or ""
     today = timezone.localdate()
     soon_cutoff = today + timedelta(days=30)
 
@@ -34,11 +35,8 @@ def dashboard_view(request):
     )
     deliveries_qs = Delivery.objects.select_related("transfer", "receiving_hospital")
 
-    is_branch_scoped = (
-        user.role
-        and user.role.role_code == "ROLE_BRANCH_OFFICER"
-        and user.hospital_id is not None
-    )
+    is_branch_scoped = role_code == "ROLE_BRANCH_OFFICER" and user.hospital_id is not None
+    is_warehouse_scoped = role_code == "ROLE_WAREHOUSE" and user.hospital_id is not None
 
     if is_branch_scoped:
         inventory_qs = inventory_qs.filter(hospital_id=user.hospital_id)
@@ -46,6 +44,11 @@ def dashboard_view(request):
         requests_qs = requests_qs.filter(branch_hospital_id=user.hospital_id)
         transfers_qs = transfers_qs.filter(destination_hospital_id=user.hospital_id)
         deliveries_qs = deliveries_qs.filter(receiving_hospital_id=user.hospital_id)
+    elif is_warehouse_scoped:
+        inventory_qs = inventory_qs.filter(hospital_id=user.hospital_id)
+        batches_qs = batches_qs.filter(hospital_id=user.hospital_id)
+        requests_qs = requests_qs.filter(target_hospital_id=user.hospital_id)
+        transfers_qs = transfers_qs.filter(source_hospital_id=user.hospital_id)
 
     total_stock_units = (
         inventory_qs.aggregate(total=Sum("quantity_on_hand")).get("total") or 0
@@ -79,10 +82,11 @@ def dashboard_view(request):
     facilities = Hospital.objects.select_related("parent_hospital").filter(
         is_active=True
     ).order_by("facility_type", "name")
-    if is_branch_scoped:
+    if is_branch_scoped or is_warehouse_scoped:
         facilities = facilities.filter(pk=user.hospital_id)
 
     context = {
+        "role_code": role_code,
         "total_stock_units": total_stock_units,
         "low_stock_count": low_stock_count,
         "expiring_soon_count": expiring_soon_count,
@@ -97,7 +101,6 @@ def dashboard_view(request):
         "today": today,
     }
 
-    role_code = user.role.role_code if user.role else ""
     if role_code == "ROLE_ADMIN":
         template_name = "myapp/dashboards/admin_dashboard.html"
     elif role_code == "ROLE_HOSPITAL_ADMIN":
@@ -121,6 +124,7 @@ def users_hospitals_view(request):
         request,
         "myapp/admin_mgmt/users_hospitals.html",
         {
+            "role_code": getattr(getattr(request.user, "role", None), "role_code", "") or "",
             "hospitals": hospitals,
             "users": users,
         },

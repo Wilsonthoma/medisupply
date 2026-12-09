@@ -26,10 +26,17 @@
 }
 
 .ms-nav-single:hover,
-.ms-nav-group:hover .ms-nav-trigger,
+.ms-nav-group:focus-within .ms-nav-trigger,
 .ms-nav-group.is-open .ms-nav-trigger {
   background-color: #f1f5f9;
   color: var(--ms-navy);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ms-nav-group:hover .ms-nav-trigger {
+    background-color: #f1f5f9;
+    color: var(--ms-navy);
+  }
 }
 
 .ms-nav-single.is-active,
@@ -50,10 +57,15 @@
   flex-shrink: 0;
 }
 
-.ms-nav-group:hover .ms-caret,
 .ms-nav-group:focus-within .ms-caret,
 .ms-nav-group.is-open .ms-caret {
   transform: rotate(-135deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ms-nav-group:hover .ms-caret {
+    transform: rotate(-135deg);
+  }
 }
 
 /* Collapsed by default; reveals on hover, focus-within, or toggle */
@@ -66,10 +78,15 @@
   border-left: 1px solid var(--ms-border);
 }
 
-.ms-nav-group:hover .ms-nav-dropdown,
 .ms-nav-group:focus-within .ms-nav-dropdown,
 .ms-nav-group.is-open .ms-nav-dropdown {
   display: flex;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ms-nav-group:hover .ms-nav-dropdown {
+    display: flex;
+  }
 }
 
 .ms-nav-sublink {

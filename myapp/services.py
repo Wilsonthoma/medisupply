@@ -1,4 +1,5 @@
 ﻿from decimal import Decimal
+
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Sum
@@ -93,6 +94,7 @@ def _sync_batch_and_inventory_status(batch: InventoryBatch, inventory: Inventory
     today = timezone.localdate()
     if batch.quantity_on_hand <= 0:
         batch.quantity_on_hand = 0
+        batch.reserved_quantity = 0
         batch.batch_status = InventoryBatch.BatchStatus.DEPLETED
     elif batch.expiry_date < today:
         batch.batch_status = InventoryBatch.BatchStatus.EXPIRED
@@ -104,7 +106,7 @@ def _sync_batch_and_inventory_status(batch: InventoryBatch, inventory: Inventory
             batch.batch_status = InventoryBatch.BatchStatus.LOW_STOCK
         else:
             batch.batch_status = InventoryBatch.BatchStatus.AVAILABLE
-    batch.save(update_fields=["quantity_on_hand", "batch_status", "updated_at"])
+    batch.save(update_fields=["quantity_on_hand", "reserved_quantity", "batch_status", "updated_at"])
 
     total_on_hand = (
         InventoryBatch.objects.filter(inventory=inventory).aggregate(total=Sum("quantity_on_hand"))["total"]
@@ -324,6 +326,7 @@ def allocate_batches_fefo(
     performed_by: User,
     reference_code: str,
     reserve_only: bool = True,
+    include_reserved_for_dispatch: bool = False,
 ) -> list[tuple[InventoryBatch, int]]:
     """
     Allocates stock using First Expiry, First Out (FEFO) across non-expired, non-quarantined batches
@@ -341,7 +344,7 @@ def allocate_batches_fefo(
     if not inventory:
         raise ValidationError(f"No inventory record found for {commodity.name} at {source_hospital.name}.")
 
-    batches = (
+    batches = list(
         InventoryBatch.objects.select_for_update()
         .filter(
             hospital=source_hospital,
@@ -359,7 +362,12 @@ def allocate_batches_fefo(
         .order_by("expiry_date", "received_date", "batch_id")
     )
 
-    total_available = sum(b.available_quantity for b in batches)
+    def _usable_qty(b: InventoryBatch) -> int:
+        if include_reserved_for_dispatch and not reserve_only:
+            return max(0, b.quantity_on_hand)
+        return max(0, b.available_quantity)
+
+    total_available = sum(_usable_qty(b) for b in batches)
     if total_available < quantity_needed:
         raise ValidationError(
             f"Insufficient available FEFO stock for {commodity.name} at {source_hospital.name}: "
@@ -372,7 +380,7 @@ def allocate_batches_fefo(
     for batch in batches:
         if remaining <= 0:
             break
-        avail = batch.available_quantity
+        avail = _usable_qty(batch)
         if avail <= 0:
             continue
         take = min(avail, remaining)
@@ -546,7 +554,7 @@ def dispatch_stock_transfer(
     """
     Dispatches a stock transfer from source_hospital to destination_hospital using FEFO,
     deducts reserved/on-hand stock at source, logs OUTBOUND_TRANSFER movements,
-    and creates an awaiting-confirmation Delivery record.
+    and creates an awaiting-confirmation Delivery with DeliveryItem rows.
     """
     transfer_number = _generate_code("TRF", StockTransfer, "transfer_number")
     transfer = StockTransfer.objects.create(
@@ -558,6 +566,14 @@ def dispatch_stock_transfer(
         dispatch_date=dispatch_date,
         status=StockTransfer.Status.DISPATCHED,
         notes=notes,
+    )
+
+    delivery_ref = _generate_code("DLV", Delivery, "delivery_reference")
+    delivery = Delivery.objects.create(
+        delivery_reference=delivery_ref,
+        transfer=transfer,
+        receiving_hospital=destination_hospital,
+        status=Delivery.Status.AWAITING_CONFIRMATION,
     )
 
     lines_to_fulfill: list[tuple[Commodity, int, BranchRequestItem | None]] = []
@@ -601,10 +617,10 @@ def dispatch_stock_transfer(
             performed_by=dispatched_by,
             reference_code=transfer.transfer_number,
             reserve_only=False,
+            include_reserved_for_dispatch=bool(branch_request),
         )
 
         for batch, qty_take in allocations:
-            # Release matching reservation if it was reserved during approval
             release_amt = min(batch.reserved_quantity, qty_take)
             if release_amt > 0:
                 batch.reserved_quantity -= release_amt
@@ -615,12 +631,22 @@ def dispatch_stock_transfer(
             batch.quantity_on_hand -= qty_take
             _sync_batch_and_inventory_status(batch, inventory)
 
-            StockTransferItem.objects.create(
+            t_item = StockTransferItem.objects.create(
                 transfer=transfer,
                 request_item=req_item,
                 commodity=commodity,
                 batch=batch,
                 quantity_transferred=qty_take,
+            )
+
+            DeliveryItem.objects.create(
+                delivery=delivery,
+                transfer_item=t_item,
+                commodity=commodity,
+                batch=batch,
+                dispatched_quantity=qty_take,
+                received_quantity=0,
+                discrepancy_quantity=0,
             )
 
             record_stock_movement(
@@ -644,14 +670,6 @@ def dispatch_stock_transfer(
     if branch_request:
         branch_request.status = BranchRequest.Status.DISPATCHED
         branch_request.save(update_fields=["status", "updated_at"])
-
-    delivery_ref = _generate_code("DLV", Delivery, "delivery_reference")
-    delivery = Delivery.objects.create(
-        delivery_reference=delivery_ref,
-        transfer=transfer,
-        receiving_hospital=destination_hospital,
-        status=Delivery.Status.AWAITING_CONFIRMATION,
-    )
 
     branch_officers = User.objects.filter(
         is_active=True,

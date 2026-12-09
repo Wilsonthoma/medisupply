@@ -33,7 +33,7 @@
     <span class="ms-kpi-label">Low Stock Commodities</span>
     <div class="ms-kpi-value">{{ low_stock_count|default:"0" }}</div>
     <span class="ms-kpi-sub">At or below reorder level</span>
-    <a href="{% url 'inventory_list' %}?low=1" class="ms-kpi-link">See low stock →</a>
+    <a href="{% url 'inventory_list' %}?low_stock=1" class="ms-kpi-link">See low stock →</a>
   </div>
 
   <div class="ms-kpi-card">
@@ -104,6 +104,7 @@
   <aside class="ms-notif-card">
     <header class="card-header">
       <h2>Unread Notifications</h2>
+      <a href="{% url 'notifications' %}">View all</a>
     </header>
     <ul class="ms-notif-list">
       {% for notif in unread_notifications %}

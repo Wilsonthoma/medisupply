@@ -128,13 +128,10 @@ class SupplierReceiptForm(forms.Form):
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         qs = Hospital.objects.filter(is_active=True).order_by("name")
-        if (
-            user
-            and getattr(user, "role", None)
-            and user.role.role_code == "ROLE_BRANCH_OFFICER"
-            and user.hospital_id
-        ):
+        role_code = getattr(getattr(user, "role", None), "role_code", "") if user else ""
+        if role_code in ("ROLE_BRANCH_OFFICER", "ROLE_WAREHOUSE") and getattr(user, "hospital_id", None):
             qs = qs.filter(pk=user.hospital_id)
+            self.fields["receiving_hospital"].initial = user.hospital_id
         self.fields["receiving_hospital"].queryset = qs
 
 
@@ -237,16 +234,16 @@ class BranchRequestForm(forms.Form):
         branch_qs = active_hospitals.filter(facility_type="BRANCH_HOSPITAL")
         target_qs = active_hospitals.filter(facility_type="MAIN_HOSPITAL")
 
-        if (
-            user
-            and getattr(user, "role", None)
-            and user.role.role_code == "ROLE_BRANCH_OFFICER"
-            and user.hospital_id
-        ):
+        role_code = getattr(getattr(user, "role", None), "role_code", "") if user else ""
+        if role_code == "ROLE_BRANCH_OFFICER" and getattr(user, "hospital_id", None):
             branch_qs = active_hospitals.filter(pk=user.hospital_id)
+            self.fields["branch_hospital"].initial = user.hospital_id
             user_hospital = user.hospital
             if user_hospital and user_hospital.parent_hospital_id:
                 target_qs = active_hospitals.filter(pk=user_hospital.parent_hospital_id)
+                self.fields["target_hospital"].initial = user_hospital.parent_hospital_id
+        elif target_qs.count() == 1:
+            self.fields["target_hospital"].initial = target_qs.first().pk
 
         self.fields["branch_hospital"].queryset = branch_qs
         self.fields["target_hospital"].queryset = target_qs
@@ -321,7 +318,7 @@ class RequestReviewForm(forms.Form):
         self.branch_request = branch_request
         if branch_request is not None:
             for item in branch_request.items.all():
-                field_name = f"approved_qty_{item.pk}"
+                field_name = f"approved_qty_{item.request_item_id}"
                 self.fields[field_name] = forms.IntegerField(
                     min_value=0,
                     max_value=item.requested_quantity,
@@ -355,10 +352,12 @@ class RequestReviewForm(forms.Form):
 class StockTransferDispatchForm(forms.Form):
     source_hospital = forms.ModelChoiceField(
         queryset=Hospital.objects.none(),
+        required=False,
         widget=forms.Select(attrs={"class": "form-select form-select-sm"}),
     )
     destination_hospital = forms.ModelChoiceField(
         queryset=Hospital.objects.none(),
+        required=False,
         widget=forms.Select(attrs={"class": "form-select form-select-sm"}),
     )
     branch_request = forms.ModelChoiceField(
@@ -382,15 +381,41 @@ class StockTransferDispatchForm(forms.Form):
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         active_hospitals = Hospital.objects.filter(is_active=True).order_by("name")
-        self.fields["source_hospital"].queryset = active_hospitals.filter(
-            facility_type="MAIN_HOSPITAL"
-        )
-        self.fields["destination_hospital"].queryset = active_hospitals.filter(
-            facility_type="BRANCH_HOSPITAL"
-        )
-        self.fields["branch_request"].queryset = BranchRequest.objects.filter(
+        source_qs = active_hospitals.filter(facility_type="MAIN_HOSPITAL")
+        dest_qs = active_hospitals.filter(facility_type="BRANCH_HOSPITAL")
+        req_qs = BranchRequest.objects.filter(
             status__in=["APPROVED", "PARTIALLY_APPROVED"]
         ).order_by("-created_at")
+
+        role_code = getattr(getattr(user, "role", None), "role_code", "") if user else ""
+        if role_code == "ROLE_WAREHOUSE" and getattr(user, "hospital_id", None):
+            source_qs = active_hospitals.filter(pk=user.hospital_id)
+            self.fields["source_hospital"].initial = user.hospital_id
+            req_qs = req_qs.filter(target_hospital_id=user.hospital_id)
+        elif source_qs.count() == 1:
+            self.fields["source_hospital"].initial = source_qs.first().pk
+
+        self.fields["source_hospital"].queryset = source_qs
+        self.fields["destination_hospital"].queryset = dest_qs
+        self.fields["branch_request"].queryset = req_qs
+
+    def clean(self):
+        cleaned = super().clean()
+        branch_req = cleaned.get("branch_request")
+        source = cleaned.get("source_hospital")
+        dest = cleaned.get("destination_hospital")
+
+        if branch_req:
+            if not source:
+                cleaned["source_hospital"] = branch_req.target_hospital
+            if not dest:
+                cleaned["destination_hospital"] = branch_req.branch_hospital
+        else:
+            if not source:
+                self.add_error("source_hospital", "Select a source hospital or an approved branch request.")
+            if not dest:
+                self.add_error("destination_hospital", "Select a destination branch hospital or an approved branch request.")
+        return cleaned
 
 
 class DeliveryConfirmForm(forms.Form):
@@ -406,8 +431,8 @@ class DeliveryConfirmForm(forms.Form):
         self.delivery = delivery
         if delivery is not None:
             for item in delivery.items.all():
-                qty_field = f"received_qty_{item.pk}"
-                reason_field = f"discrepancy_reason_{item.pk}"
+                qty_field = f"received_qty_{item.delivery_item_id}"
+                reason_field = f"discrepancy_reason_{item.delivery_item_id}"
                 self.fields[qty_field] = forms.IntegerField(
                     min_value=0,
                     max_value=item.dispatched_quantity,
@@ -432,9 +457,9 @@ class DeliveryConfirmForm(forms.Form):
         cleaned = super().clean()
         if self.delivery is not None:
             for item in self.delivery.items.all():
-                qty_val = cleaned.get(f"received_qty_{item.pk}")
+                qty_val = cleaned.get(f"received_qty_{item.delivery_item_id}")
                 reason_val = (
-                    cleaned.get(f"discrepancy_reason_{item.pk}") or ""
+                    cleaned.get(f"discrepancy_reason_{item.delivery_item_id}") or ""
                 ).strip()
                 if (
                     qty_val is not None
@@ -442,7 +467,7 @@ class DeliveryConfirmForm(forms.Form):
                     and not reason_val
                 ):
                     self.add_error(
-                        f"discrepancy_reason_{item.pk}",
+                        f"discrepancy_reason_{item.delivery_item_id}",
                         "Reason is required when received quantity is less than dispatched quantity.",
                     )
         return cleaned

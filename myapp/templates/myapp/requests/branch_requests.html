@@ -8,12 +8,13 @@
 {% endblock %}
 
 {% block content %}
+{% with role_code=user.role.role_code|default:'' %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <div>
         <h1 class="h4 mb-1">Branch Requisitions</h1>
-        <p class="text-muted small mb-0">Submit and track stock requests to Rift Valley Central Referral Hospital</p>
+        <p class="text-muted small mb-0">Submit and track stock requests across facilities</p>
     </div>
-    {% if user.role and user.role.role_code in 'ROLE_ADMIN,ROLE_BRANCH_OFFICER' and not header_form %}
+    {% if role_code in 'ROLE_ADMIN,ROLE_BRANCH_OFFICER' and not header_form %}
     <a href="{% url 'create_request' %}" class="btn btn-sm ms-btn-medical">New Requisition</a>
     {% endif %}
 </div>
@@ -27,22 +28,47 @@
         <form method="post" novalidate>
             {% csrf_token %}
             {{ item_formset.management_form }}
+
+            {% if header_form.non_field_errors %}
+            <div class="alert alert-danger py-2 small">
+                {% for err in header_form.non_field_errors %}<div>{{ err }}</div>{% endfor %}
+            </div>
+            {% endif %}
+
+            {% if item_formset.non_form_errors %}
+            <div class="alert alert-danger py-2 small">
+                {% for err in item_formset.non_form_errors %}<div>{{ err }}</div>{% endfor %}
+            </div>
+            {% endif %}
+
             <div class="row g-3 mb-3">
                 <div class="col-12 col-md-4">
-                    <label class="form-label">Branch Facility</label>
+                    <label for="{{ header_form.branch_hospital.id_for_label }}" class="form-label small fw-semibold">Branch Facility</label>
                     {{ header_form.branch_hospital }}
+                    {% if header_form.branch_hospital.errors %}
+                    <div class="text-danger small mt-1">{{ header_form.branch_hospital.errors|join:", " }}</div>
+                    {% endif %}
                 </div>
                 <div class="col-12 col-md-4">
-                    <label class="form-label">Target Supply Hospital</label>
+                    <label for="{{ header_form.target_hospital.id_for_label }}" class="form-label small fw-semibold">Target Supply Hospital</label>
                     {{ header_form.target_hospital }}
+                    {% if header_form.target_hospital.errors %}
+                    <div class="text-danger small mt-1">{{ header_form.target_hospital.errors|join:", " }}</div>
+                    {% endif %}
                 </div>
                 <div class="col-12 col-md-4">
-                    <label class="form-label">Request Date</label>
+                    <label for="{{ header_form.request_date.id_for_label }}" class="form-label small fw-semibold">Request Date</label>
                     {{ header_form.request_date }}
+                    {% if header_form.request_date.errors %}
+                    <div class="text-danger small mt-1">{{ header_form.request_date.errors|join:", " }}</div>
+                    {% endif %}
                 </div>
                 <div class="col-12">
-                    <label class="form-label">Clinical / Operational Reason</label>
+                    <label for="{{ header_form.reason.id_for_label }}" class="form-label small fw-semibold">Clinical / Operational Reason</label>
                     {{ header_form.reason }}
+                    {% if header_form.reason.errors %}
+                    <div class="text-danger small mt-1">{{ header_form.reason.errors|join:", " }}</div>
+                    {% endif %}
                 </div>
             </div>
 
@@ -58,7 +84,7 @@
                     </thead>
                     <tbody>
                         {% for item_form in item_formset %}
-                        <tr>
+                        <tr data-request-item>
                             <td>{{ item_form.commodity }}</td>
                             <td>{{ item_form.requested_quantity }}</td>
                             <td>{{ item_form.item_remarks }}</td>
@@ -86,20 +112,28 @@
                     <th>Target Hospital</th>
                     <th>Date</th>
                     <th>Status</th>
-                    {% if user.role and user.role.role_code != 'ROLE_BRANCH_OFFICER' %}
+                    {% if role_code != 'ROLE_BRANCH_OFFICER' %}
                     <th>Action</th>
                     {% endif %}
                 </tr>
             </thead>
             <tbody>
                 {% for req in branch_requests %}
-                <tr>
+                <tr data-request-row>
                     <td class="small fw-semibold">{{ req.request_number }}</td>
                     <td>{{ req.branch_hospital.name }}</td>
                     <td>{{ req.target_hospital.name }}</td>
-                    <td class="small text-muted">{{ req.request_date }}</td>
-                    <td><span class="badge bg-secondary ms-request-badge">{{ req.get_status_display }}</span></td>
-                    {% if user.role and user.role.role_code != 'ROLE_BRANCH_OFFICER' %}
+                    <td class="small text-muted">{{ req.request_date|date:"d M Y" }}</td>
+                    <td>
+                        <span class="badge ms-request-badge
+                            {% if req.status == 'APPROVED' or req.status == 'FULFILLED' %}bg-success
+                            {% elif req.status == 'REJECTED' or req.status == 'CANCELLED' %}bg-danger
+                            {% elif req.status == 'PARTIALLY_APPROVED' or req.status == 'PENDING' %}bg-warning text-dark
+                            {% else %}bg-secondary{% endif %}">
+                            {{ req.get_status_display }}
+                        </span>
+                    </td>
+                    {% if role_code != 'ROLE_BRANCH_OFFICER' %}
                     <td>
                         <a href="{% url 'review_request' req.pk %}" class="btn btn-sm btn-outline-primary">
                             Review
@@ -109,13 +143,16 @@
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="6" class="text-center text-muted py-4">No requisitions recorded.</td>
+                    <td colspan="{% if role_code == 'ROLE_BRANCH_OFFICER' %}5{% else %}6{% endif %}" class="text-center text-muted py-4">
+                        No requisitions recorded.
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 </div>
+{% endwith %}
 {% endblock %}
 
 {% block extra_js %}

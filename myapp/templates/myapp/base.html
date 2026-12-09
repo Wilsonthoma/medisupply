@@ -45,7 +45,7 @@
           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
           <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
         </svg>
-        {% if unread_notifications_count|default:0 > 0 %}
+        {% if unread_notifications_count|default:0 > 0 or unread_notifications %}
           <span class="ms-notif-dot" aria-hidden="true"></span>
         {% endif %}
       </a>
@@ -124,7 +124,9 @@
             <span class="ms-caret" aria-hidden="true"></span>
           </button>
           <div class="ms-nav-dropdown">
-            <a href="{% url 'requests_list' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'requests_list' or request.resolver_match.url_name == 'review_request' %}is-active{% endif %}">Requests Queue</a>
+            <a href="{% url 'requests_list' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'requests_list' or request.resolver_match.url_name == 'review_request' %}is-active{% endif %}">
+              {% if role_code == 'ROLE_BRANCH_OFFICER' %}My Requests{% else %}Requests Queue{% endif %}
+            </a>
             {% if role_code == 'ROLE_BRANCH_OFFICER' or role_code == 'ROLE_ADMIN' or request.user.is_superuser %}
               <a href="{% url 'create_request' %}" class="ms-nav-sublink {% if request.resolver_match.url_name == 'create_request' %}is-active{% endif %}">New Request</a>
             {% endif %}
@@ -230,7 +232,6 @@
   {% endif %}
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="{% static 'myapp/js/base.js' %}" defer></script>
   <script src="{% static 'myapp/js/layout.js' %}" defer></script>
   {% block extra_js %}{% endblock %}
 </body>

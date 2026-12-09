@@ -31,7 +31,7 @@
     <span class="ms-kpi-label">Expiring in 30 Days</span>
     <div class="ms-kpi-value">{{ expiring_soon_count|default:"0" }}</div>
     <span class="ms-kpi-sub">Prioritize via FEFO</span>
-    <a href="{% url 'inventory_list' %}?expiring=30" class="ms-kpi-link">Review batches →</a>
+    <a href="{% url 'batch_list' %}?expiring_within=30" class="ms-kpi-link">Review batches →</a>
   </div>
 
   <div class="ms-kpi-card">
@@ -45,7 +45,7 @@
     <span class="ms-kpi-label">Expired Stock Batches</span>
     <div class="ms-kpi-value">{{ expired_stock_count|default:"0" }}</div>
     <span class="ms-kpi-sub">Blocked from FEFO dispatch</span>
-    <a href="{% url 'inventory_list' %}?expired=1" class="ms-kpi-link">Inspect batches →</a>
+    <a href="{% url 'batch_list' %}?status=EXPIRED" class="ms-kpi-link">Inspect batches →</a>
   </div>
 </div>
 
@@ -99,6 +99,7 @@
   <aside class="ms-notif-card">
     <header class="card-header">
       <h2>Unread Notifications</h2>
+      <a href="{% url 'notifications' %}">View all</a>
     </header>
     <ul class="ms-notif-list">
       {% for notif in unread_notifications %}

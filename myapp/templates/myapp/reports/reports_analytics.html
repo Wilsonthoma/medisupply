@@ -8,26 +8,54 @@
 {% endblock %}
 
 {% block content %}
+{% with role_code=user.role.role_code|default:'' %}
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
     <div>
         <h1 class="h4 mb-1">Reports, Stock Movements &amp; Audit Records</h1>
         <p class="text-muted small mb-0">Traceable stock ledger entries, notifications, and governance audit logs</p>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
         <a href="{% url 'stock_movements' %}" class="btn btn-sm btn-outline-primary">Movements</a>
         <a href="{% url 'notifications' %}" class="btn btn-sm btn-outline-secondary">Notifications</a>
-        {% if user.role and user.role.role_code in 'ROLE_ADMIN,ROLE_HOSPITAL_ADMIN' %}
+        {% if role_code in 'ROLE_ADMIN,ROLE_HOSPITAL_ADMIN' %}
         <a href="{% url 'audit_logs' %}" class="btn btn-sm ms-btn-medical">Audit Logs</a>
         {% endif %}
     </div>
 </div>
 
 {% if movements is not None %}
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-6">
+        <div class="card ms-card h-100">
+            <div class="card-header bg-white py-3">
+                <h2 class="h6 mb-0">Net Quantity by Movement Type</h2>
+            </div>
+            <div class="card-body">
+                <div style="position: relative; height: 260px;">
+                    <canvas id="msMovementTypeChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-6">
+        <div class="card ms-card h-100">
+            <div class="card-header bg-white py-3">
+                <h2 class="h6 mb-0">Post-Movement Balance Trend</h2>
+            </div>
+            <div class="card-body">
+                <div style="position: relative; height: 260px;">
+                    <canvas id="msBalanceTrendChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="card ms-card mb-4">
     <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
         <h2 class="h6 mb-0">Stock Movement Ledger</h2>
         <form method="get" class="d-flex gap-2">
-            <select name="movement_type" class="form-select form-select-sm">
+            <select name="movement_type" class="form-select form-select-sm" aria-label="Filter by movement type">
                 <option value="">All Movement Types</option>
                 {% for code, label in movement_types %}
                 <option value="{{ code }}" {% if selected_movement_type == code %}selected{% endif %}>{{ label }}</option>
@@ -37,7 +65,7 @@
         </form>
     </div>
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-hover align-middle mb-0" id="msMovementsTable">
             <thead class="table-light">
                 <tr>
                     <th>Timestamp</th>
@@ -51,12 +79,22 @@
             </thead>
             <tbody>
                 {% for mv in movements %}
-                <tr>
-                    <td class="small text-muted">{{ mv.created_at }}</td>
+                <tr
+                    data-movement-type="{{ mv.get_movement_type_display }}"
+                    data-quantity-change="{{ mv.quantity_change }}"
+                    data-balance-after="{{ mv.balance_after }}"
+                    data-ref-label="{{ mv.reference_code|default:mv.commodity.name }}"
+                >
+                    <td class="small text-muted">{{ mv.created_at|date:"d M Y H:i" }}</td>
                     <td>{{ mv.hospital.name }}</td>
-                    <td>{{ mv.commodity.name }}</td>
+                    <td>
+                        <div class="fw-semibold">{{ mv.commodity.name }}</div>
+                        <div class="small text-muted">{{ mv.commodity.commodity_code }}</div>
+                    </td>
                     <td class="small">{{ mv.get_movement_type_display }}</td>
-                    <td class="text-end fw-semibold">{{ mv.quantity_change }}</td>
+                    <td class="text-end fw-semibold {% if mv.quantity_change > 0 %}text-success{% elif mv.quantity_change < 0 %}text-danger{% endif %}">
+                        {% if mv.quantity_change > 0 %}+{% endif %}{{ mv.quantity_change }}
+                    </td>
                     <td class="text-end">{{ mv.balance_after }}</td>
                     <td class="small">{{ mv.reference_code }}</td>
                 </tr>
@@ -82,6 +120,7 @@
             <div>
                 <div class="fw-semibold small">{{ notif.title }}</div>
                 <div class="text-muted small">{{ notif.message }}</div>
+                <div class="text-muted small mt-1">{{ notif.created_at|date:"d M Y H:i" }}</div>
             </div>
             {% if not notif.is_read %}
             <form method="post" action="{% url 'mark_notification_read' notif.pk %}">
@@ -99,7 +138,7 @@
 </div>
 {% endif %}
 
-{% if audit_logs is not None %}
+{% if audit_logs is not None and role_code in 'ROLE_ADMIN,ROLE_HOSPITAL_ADMIN' %}
 <div class="card ms-card">
     <div class="card-header bg-white py-3">
         <h2 class="h6 mb-0">Audit Logs</h2>
@@ -119,7 +158,7 @@
             <tbody>
                 {% for log in audit_logs %}
                 <tr>
-                    <td class="small text-muted">{{ log.created_at }}</td>
+                    <td class="small text-muted">{{ log.created_at|date:"d M Y H:i" }}</td>
                     <td class="small">{{ log.user.username|default:"System" }}</td>
                     <td class="small">{{ log.hospital.name|default:"-" }}</td>
                     <td class="small fw-semibold">{{ log.action }}</td>
@@ -136,8 +175,81 @@
     </div>
 </div>
 {% endif %}
+{% endwith %}
 {% endblock %}
 
 {% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="{% static 'myapp/js/reports.js' %}"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    if (typeof Chart === "undefined") return;
+
+    const rows = Array.from(document.querySelectorAll("#msMovementsTable tbody tr[data-movement-type]"));
+    if (!rows.length) return;
+
+    const typeCanvas = document.getElementById("msMovementTypeChart");
+    const trendCanvas = document.getElementById("msBalanceTrendChart");
+
+    const totalsByType = new Map();
+    const chronologicalRows = rows.slice().reverse();
+
+    rows.forEach((row) => {
+        const typeLabel = row.dataset.movementType || "Other";
+        const delta = parseFloat(row.dataset.quantityChange || "0") || 0;
+        totalsByType.set(typeLabel, (totalsByType.get(typeLabel) || 0) + delta);
+    });
+
+    if (typeCanvas) {
+        const labels = Array.from(totalsByType.keys());
+        const values = Array.from(totalsByType.values());
+        new Chart(typeCanvas, {
+            type: "bar",
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: "Net Quantity Change",
+                    data: values,
+                    backgroundColor: values.map((v) => (v >= 0 ? "rgba(25, 135, 84, 0.72)" : "rgba(220, 53, 69, 0.72)")),
+                    borderColor: values.map((v) => (v >= 0 ? "rgb(25, 135, 84)" : "rgb(220, 53, 69)")),
+                    borderWidth: 1,
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+    }
+
+    if (trendCanvas) {
+        const trendLabels = chronologicalRows.map((r, idx) => r.dataset.refLabel || `#${idx + 1}`);
+        const balanceSeries = chronologicalRows.map((r) => parseFloat(r.dataset.balanceAfter || "0") || 0);
+        new Chart(trendCanvas, {
+            type: "line",
+            data: {
+                labels: trendLabels,
+                datasets: [{
+                    label: "Balance After Movement",
+                    data: balanceSeries,
+                    borderColor: "rgb(13, 110, 253)",
+                    backgroundColor: "rgba(13, 110, 253, 0.14)",
+                    fill: true,
+                    tension: 0.25,
+                    pointRadius: 3
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+    }
+});
+</script>
 {% endblock %}

@@ -11,7 +11,7 @@
 <div class="ms-dash-header">
   <div>
     <h1>Hospital Operations Overview</h1>
-    <p>Rift Valley Central Referral Hospital &amp; Linked Nakuru County Branch Network</p>
+    <p>Main Referral Hub &amp; Linked Branch Facility Network</p>
   </div>
   <div class="ms-dash-actions">
     <a href="{% url 'requests_list' %}" class="ms-btn-medical">Review Requisitions</a>
@@ -32,21 +32,21 @@
     <span class="ms-kpi-label">Low Stock Items</span>
     <div class="ms-kpi-value">{{ low_stock_count|default:"0" }}</div>
     <span class="ms-kpi-sub">At or below reorder level</span>
-    <a href="{% url 'inventory_list' %}?low=1" class="ms-kpi-link">Review low stock →</a>
+    <a href="{% url 'inventory_list' %}?low_stock=1" class="ms-kpi-link">Review low stock →</a>
   </div>
 
   <div class="ms-kpi-card">
     <span class="ms-kpi-label">Pending Requests</span>
     <div class="ms-kpi-value">{{ pending_requests_count|default:"0" }}</div>
     <span class="ms-kpi-sub">Awaiting review or approval</span>
-    <a href="{% url 'requests_list' %}" class="ms-kpi-link">Open queue →</a>
+    <a href="{% url 'requests_list' %}?status=PENDING" class="ms-kpi-link">Open queue →</a>
   </div>
 
   <div class="ms-kpi-card ms-kpi-card--critical">
     <span class="ms-kpi-label">Expired Stock Batches</span>
     <div class="ms-kpi-value">{{ expired_stock_count|default:"0" }}</div>
     <span class="ms-kpi-sub">Expiring in 30d: {{ expiring_soon_count|default:"0" }}</span>
-    <a href="{% url 'inventory_list' %}?expired=1" class="ms-kpi-link">Inspect batches →</a>
+    <a href="{% url 'batch_list' %}?status=EXPIRED" class="ms-kpi-link">Inspect batches →</a>
   </div>
 </div>
 
@@ -87,7 +87,11 @@
               {% endwith %}
             </td>
             <td>
-              <a href="{% url 'review_request' req.pk %}" class="ms-btn-outline">Review</a>
+              {% if req.status == 'PENDING' or req.status == 'UNDER_REVIEW' %}
+                <a href="{% url 'review_request' req.pk %}" class="ms-btn-outline">Review</a>
+              {% else %}
+                <a href="{% url 'requests_list' %}" class="ms-btn-outline">Details</a>
+              {% endif %}
             </td>
           </tr>
           {% empty %}
