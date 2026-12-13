@@ -33,6 +33,114 @@ class LoginForm(forms.Form):
     )
 
 
+class BranchHospitalForm(forms.ModelForm):
+    class Meta:
+        model = Hospital
+        fields = [
+            "hospital_code",
+            "name",
+            "parent_hospital",
+            "county",
+            "sub_county",
+            "address",
+            "phone",
+            "email",
+            "is_active",
+        ]
+        widgets = {
+            "hospital_code": forms.TextInput(
+                attrs={
+                    "class": "form-control form-control-sm",
+                    "placeholder": "e.g., BR-NKR-04",
+                }
+            ),
+            "name": forms.TextInput(
+                attrs={
+                    "class": "form-control form-control-sm",
+                    "placeholder": "Branch hospital name",
+                }
+            ),
+            "parent_hospital": forms.Select(
+                attrs={"class": "form-select form-select-sm"}
+            ),
+            "county": forms.TextInput(
+                attrs={"class": "form-control form-control-sm"}
+            ),
+            "sub_county": forms.TextInput(
+                attrs={
+                    "class": "form-control form-control-sm",
+                    "placeholder": "e.g., Njoro, Naivasha, Nakuru East",
+                }
+            ),
+            "address": forms.TextInput(
+                attrs={
+                    "class": "form-control form-control-sm",
+                    "placeholder": "Physical location / street",
+                }
+            ),
+            "phone": forms.TextInput(
+                attrs={
+                    "class": "form-control form-control-sm",
+                    "placeholder": "e.g., +254700000000",
+                }
+            ),
+            "email": forms.EmailInput(
+                attrs={
+                    "class": "form-control form-control-sm",
+                    "placeholder": "branch@facility.go.ke",
+                }
+            ),
+            "is_active": forms.CheckboxInput(
+                attrs={"class": "form-check-input"}
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["parent_hospital"].queryset = Hospital.objects.filter(
+            facility_type=Hospital.FacilityType.MAIN_HOSPITAL,
+            is_active=True,
+        ).order_by("name")
+        self.fields["parent_hospital"].required = True
+        if not self.instance.pk:
+            self.fields["county"].initial = "Nakuru"
+            self.fields["is_active"].initial = True
+
+    def clean_hospital_code(self):
+        code = (self.cleaned_data.get("hospital_code") or "").strip().upper()
+        if not code:
+            raise forms.ValidationError("Hospital code is required.")
+        qs = Hospital.objects.filter(hospital_code__iexact=code)
+        if self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise forms.ValidationError("A facility with this hospital code already exists.")
+        return code
+
+    def clean(self):
+        cleaned = super().clean()
+        instance = self.instance
+        instance.facility_type = Hospital.FacilityType.BRANCH_HOSPITAL
+        instance.hospital_code = cleaned.get("hospital_code") or instance.hospital_code
+        instance.name = cleaned.get("name") or instance.name
+        instance.parent_hospital = cleaned.get("parent_hospital")
+        instance.county = cleaned.get("county") or "Nakuru"
+        instance.sub_county = cleaned.get("sub_county")
+        instance.address = cleaned.get("address")
+        instance.phone = cleaned.get("phone")
+        instance.email = cleaned.get("email")
+        instance.is_active = cleaned.get("is_active", True)
+        instance.clean()
+        return cleaned
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        instance.facility_type = Hospital.FacilityType.BRANCH_HOSPITAL
+        if commit:
+            instance.save()
+        return instance
+
+
 class ReorderLevelForm(forms.ModelForm):
     class Meta:
         model = Inventory
