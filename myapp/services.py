@@ -1,7 +1,8 @@
 ﻿from decimal import Decimal
+import re
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
@@ -28,8 +29,18 @@ from .models import (
 def _generate_code(prefix: str, model_cls, field_name: str) -> str:
     today_str = timezone.localdate().strftime("%Y%m%d")
     base_prefix = f"{prefix}-{today_str}-"
-    count = model_cls.objects.filter(**{f"{field_name}__startswith": base_prefix}).count() + 1
-    return f"{base_prefix}{count:04d}"
+    latest_code = (
+        model_cls.objects.filter(**{f"{field_name}__startswith": base_prefix})
+        .order_by(f"-{field_name}")
+        .values_list(field_name, flat=True)
+        .first()
+    )
+    next_seq = 1
+    if latest_code:
+        match = re.search(r"(\d+)$", str(latest_code))
+        if match:
+            next_seq = int(match.group(1)) + 1
+    return f"{base_prefix}{next_seq:04d}"
 
 
 def get_client_ip(request) -> str | None:
@@ -121,6 +132,38 @@ def _sync_batch_and_inventory_status(batch: InventoryBatch, inventory: Inventory
     inventory.save(update_fields=["quantity_on_hand", "reserved_quantity", "last_updated_at"])
 
 
+def _notify_if_low_stock(inventory: Inventory, reference_code: str) -> None:
+    if inventory.quantity_on_hand > inventory.reorder_level:
+        return
+    already_notified = Notification.objects.filter(
+        hospital=inventory.hospital,
+        reference_code=reference_code,
+        message__icontains=inventory.commodity.name,
+    ).exists()
+    if already_notified:
+        return
+
+    staff = User.objects.filter(
+        is_active=True,
+        role__role_code__in=["ROLE_ADMIN", "ROLE_HOSPITAL_ADMIN", "ROLE_WAREHOUSE"],
+    )
+    notify_users(
+        recipients=staff,
+        hospital=inventory.hospital,
+        title=f"Low Stock Alert: {inventory.commodity.name}",
+        message=(
+            f"{inventory.commodity.name} at {inventory.hospital.name} is at "
+            f"{inventory.quantity_on_hand} unit(s) (reorder level: {inventory.reorder_level})."
+        ),
+        notification_type=getattr(
+            Notification.NotificationType,
+            "LOW_STOCK_ALERT",
+            Notification.NotificationType.NEW_REQUEST,
+        ),
+        reference_code=reference_code,
+    )
+
+
 def record_stock_movement(
     *,
     hospital: Hospital,
@@ -148,6 +191,16 @@ def record_stock_movement(
     )
 
 
+def _create_with_unique_code(prefix: str, model_cls, field_name: str, create_fn):
+    for _ in range(5):
+        code = _generate_code(prefix, model_cls, field_name)
+        try:
+            return create_fn(code)
+        except IntegrityError:
+            continue
+    raise ValidationError(f"Could not generate a unique {prefix} reference code. Please retry.")
+
+
 @transaction.atomic
 def receive_supplier_shipment(
     *,
@@ -167,15 +220,19 @@ def receive_supplier_shipment(
     if not items_data:
         raise ValidationError("At least one receipt line item is required.")
 
-    receipt_number = _generate_code("RCPT", SupplierReceipt, "receipt_number")
-    receipt = SupplierReceipt.objects.create(
-        receipt_number=receipt_number,
-        supplier_name=supplier_name or "Central Medical Supply Authority",
-        receiving_hospital=receiving_hospital,
-        received_by=received_by,
-        receipt_date=receipt_date,
-        delivery_note_ref=delivery_note_ref,
-        remarks=remarks,
+    receipt = _create_with_unique_code(
+        "RCPT",
+        SupplierReceipt,
+        "receipt_number",
+        lambda code: SupplierReceipt.objects.create(
+            receipt_number=code,
+            supplier_name=supplier_name or "Central Medical Supply Authority",
+            receiving_hospital=receiving_hospital,
+            received_by=received_by,
+            receipt_date=receipt_date,
+            delivery_note_ref=delivery_note_ref,
+            remarks=remarks,
+        ),
     )
 
     for row in items_data:
@@ -190,10 +247,14 @@ def receive_supplier_shipment(
             defaults={"reorder_level": commodity.minimum_stock_level},
         )
 
+        batch_number = row["batch_number"].strip()
+        if not batch_number:
+            raise ValidationError("Batch number is required for each received item.")
+
         batch, created = InventoryBatch.objects.select_for_update().get_or_create(
             hospital=receiving_hospital,
             commodity=commodity,
-            batch_number=row["batch_number"].strip(),
+            batch_number=batch_number,
             defaults={
                 "inventory": inventory,
                 "manufacture_date": row.get("manufacture_date"),
@@ -207,6 +268,8 @@ def receive_supplier_shipment(
         if not created:
             batch.inventory = inventory
             batch.expiry_date = row["expiry_date"]
+            if row.get("manufacture_date") and not batch.manufacture_date:
+                batch.manufacture_date = row["manufacture_date"]
 
         batch.quantity_on_hand += qty
         _sync_batch_and_inventory_status(batch, inventory)
@@ -266,15 +329,19 @@ def create_branch_request(
     if not items_data:
         raise ValidationError("At least one commodity line item is required.")
 
-    request_number = _generate_code("REQ", BranchRequest, "request_number")
-    branch_request = BranchRequest.objects.create(
-        request_number=request_number,
-        branch_hospital=branch_hospital,
-        target_hospital=target_hospital,
-        requested_by=requested_by,
-        request_date=request_date,
-        status=BranchRequest.Status.PENDING,
-        reason=reason,
+    branch_request = _create_with_unique_code(
+        "REQ",
+        BranchRequest,
+        "request_number",
+        lambda code: BranchRequest.objects.create(
+            request_number=code,
+            branch_hospital=branch_hospital,
+            target_hospital=target_hospital,
+            requested_by=requested_by,
+            request_date=request_date,
+            status=BranchRequest.Status.PENDING,
+            reason=reason,
+        ),
     )
 
     for row in items_data:
@@ -326,7 +393,7 @@ def allocate_batches_fefo(
     performed_by: User,
     reference_code: str,
     reserve_only: bool = True,
-    include_reserved_for_dispatch: bool = False,
+    allow_reserved_stock: bool = False,
 ) -> list[tuple[InventoryBatch, int]]:
     """
     Allocates stock using First Expiry, First Out (FEFO) across non-expired, non-quarantined batches
@@ -336,10 +403,11 @@ def allocate_batches_fefo(
         return []
 
     today = timezone.localdate()
-    inventory = Inventory.objects.select_for_update().filter(
-        hospital=source_hospital,
-        commodity=commodity,
-    ).first()
+    inventory = (
+        Inventory.objects.select_for_update()
+        .filter(hospital=source_hospital, commodity=commodity)
+        .first()
+    )
 
     if not inventory:
         raise ValidationError(f"No inventory record found for {commodity.name} at {source_hospital.name}.")
@@ -363,7 +431,7 @@ def allocate_batches_fefo(
     )
 
     def _usable_qty(b: InventoryBatch) -> int:
-        if include_reserved_for_dispatch and not reserve_only:
+        if allow_reserved_stock and not reserve_only:
             return max(0, b.quantity_on_hand)
         return max(0, b.available_quantity)
 
@@ -427,7 +495,9 @@ def review_branch_request(
         BranchRequest.Status.PENDING,
         BranchRequest.Status.UNDER_REVIEW,
     ):
-        raise ValidationError(f"Request {locked_req.request_number} cannot be reviewed in status {locked_req.status}.")
+        raise ValidationError(
+            f"Request {locked_req.request_number} cannot be reviewed in status {locked_req.status}."
+        )
 
     items = list(BranchRequestItem.objects.select_for_update().filter(request=locked_req))
     now = timezone.now()
@@ -476,7 +546,8 @@ def review_branch_request(
         approved_qty = int(raw_approved)
         if approved_qty < 0 or approved_qty > item.requested_quantity:
             raise ValidationError(
-                f"Approved quantity ({approved_qty}) for {item.commodity.name} must be between 0 and {item.requested_quantity}."
+                f"Approved quantity ({approved_qty}) for {item.commodity.name} "
+                f"must be between 0 and {item.requested_quantity}."
             )
 
         if approved_qty > 0:
@@ -503,7 +574,9 @@ def review_branch_request(
         item.save(update_fields=["approved_quantity", "item_status"])
 
     if not any_approved:
-        raise ValidationError("Cannot approve a request with zero approved quantity across all items; reject it instead.")
+        raise ValidationError(
+            "Cannot approve a request with zero approved quantity across all items; reject it instead."
+        )
 
     locked_req.status = (
         BranchRequest.Status.PARTIALLY_APPROVED if any_partial else BranchRequest.Status.APPROVED
@@ -556,27 +629,11 @@ def dispatch_stock_transfer(
     deducts reserved/on-hand stock at source, logs OUTBOUND_TRANSFER movements,
     and creates an awaiting-confirmation Delivery with DeliveryItem rows.
     """
-    transfer_number = _generate_code("TRF", StockTransfer, "transfer_number")
-    transfer = StockTransfer.objects.create(
-        transfer_number=transfer_number,
-        request=branch_request,
-        source_hospital=source_hospital,
-        destination_hospital=destination_hospital,
-        dispatched_by=dispatched_by,
-        dispatch_date=dispatch_date,
-        status=StockTransfer.Status.DISPATCHED,
-        notes=notes,
-    )
-
-    delivery_ref = _generate_code("DLV", Delivery, "delivery_reference")
-    delivery = Delivery.objects.create(
-        delivery_reference=delivery_ref,
-        transfer=transfer,
-        receiving_hospital=destination_hospital,
-        status=Delivery.Status.AWAITING_CONFIRMATION,
-    )
+    if source_hospital.pk == destination_hospital.pk:
+        raise ValidationError("Source and destination hospitals must be different.")
 
     lines_to_fulfill: list[tuple[Commodity, int, BranchRequestItem | None]] = []
+    req_locked = None
 
     if branch_request:
         req_locked = BranchRequest.objects.select_for_update().get(pk=branch_request.pk)
@@ -585,7 +642,13 @@ def dispatch_stock_transfer(
             BranchRequest.Status.PARTIALLY_APPROVED,
             BranchRequest.Status.PROCESSING,
         ):
-            raise ValidationError(f"Request {req_locked.request_number} is not ready for dispatch ({req_locked.status}).")
+            raise ValidationError(
+                f"Request {req_locked.request_number} is not ready for dispatch ({req_locked.status})."
+            )
+        if source_hospital.pk != req_locked.target_hospital_id:
+            raise ValidationError("Source hospital must match the request's target facility.")
+        if destination_hospital.pk != req_locked.branch_hospital_id:
+            raise ValidationError("Destination hospital must match the requesting branch facility.")
 
         req_items = BranchRequestItem.objects.select_for_update().filter(request=req_locked)
         for req_item in req_items:
@@ -605,6 +668,34 @@ def dispatch_stock_transfer(
             commodity = Commodity.objects.get(pk=row["commodity_id"])
             lines_to_fulfill.append((commodity, qty, None))
 
+    transfer = _create_with_unique_code(
+        "TRF",
+        StockTransfer,
+        "transfer_number",
+        lambda code: StockTransfer.objects.create(
+            transfer_number=code,
+            request=req_locked,
+            source_hospital=source_hospital,
+            destination_hospital=destination_hospital,
+            dispatched_by=dispatched_by,
+            dispatch_date=dispatch_date,
+            status=StockTransfer.Status.DISPATCHED,
+            notes=notes,
+        ),
+    )
+
+    delivery = _create_with_unique_code(
+        "DLV",
+        Delivery,
+        "delivery_reference",
+        lambda code: Delivery.objects.create(
+            delivery_reference=code,
+            transfer=transfer,
+            receiving_hospital=destination_hospital,
+            status=Delivery.Status.AWAITING_CONFIRMATION,
+        ),
+    )
+
     for commodity, qty_needed, req_item in lines_to_fulfill:
         inventory = Inventory.objects.select_for_update().get(
             hospital=source_hospital,
@@ -617,7 +708,7 @@ def dispatch_stock_transfer(
             performed_by=dispatched_by,
             reference_code=transfer.transfer_number,
             reserve_only=False,
-            include_reserved_for_dispatch=bool(branch_request),
+            allow_reserved_stock=bool(req_locked),
         )
 
         for batch, qty_take in allocations:
@@ -662,14 +753,30 @@ def dispatch_stock_transfer(
                 remarks=f"Dispatched {qty_take} ({batch.batch_number}) to {destination_hospital.name}",
             )
 
+        _notify_if_low_stock(inventory, transfer.transfer_number)
+
         if req_item:
             req_item.dispatched_quantity += qty_needed
-            req_item.item_status = BranchRequestItem.ItemStatus.DISPATCHED
+            if req_item.dispatched_quantity >= req_item.approved_quantity:
+                req_item.item_status = BranchRequestItem.ItemStatus.DISPATCHED
+            elif hasattr(BranchRequestItem.ItemStatus, "PARTIALLY_DISPATCHED"):
+                req_item.item_status = BranchRequestItem.ItemStatus.PARTIALLY_DISPATCHED
+            else:
+                req_item.item_status = BranchRequestItem.ItemStatus.DISPATCHED
             req_item.save(update_fields=["dispatched_quantity", "item_status"])
 
-    if branch_request:
-        branch_request.status = BranchRequest.Status.DISPATCHED
-        branch_request.save(update_fields=["status", "updated_at"])
+    if req_locked:
+        all_req_items = list(BranchRequestItem.objects.filter(request=req_locked))
+        fully_dispatched = all(
+            it.dispatched_quantity >= it.approved_quantity for it in all_req_items
+        )
+        if fully_dispatched:
+            req_locked.status = BranchRequest.Status.DISPATCHED
+        elif hasattr(BranchRequest.Status, "PARTIALLY_DISPATCHED"):
+            req_locked.status = BranchRequest.Status.PARTIALLY_DISPATCHED
+        else:
+            req_locked.status = BranchRequest.Status.DISPATCHED
+        req_locked.save(update_fields=["status", "updated_at"])
 
     branch_officers = User.objects.filter(
         is_active=True,
@@ -680,7 +787,10 @@ def dispatch_stock_transfer(
         recipients=branch_officers,
         hospital=destination_hospital,
         title=f"Transfer {transfer.transfer_number} Dispatched",
-        message=f"Shipment {transfer.transfer_number} ({delivery.delivery_reference}) has been dispatched to {destination_hospital.name}.",
+        message=(
+            f"Shipment {transfer.transfer_number} ({delivery.delivery_reference}) "
+            f"has been dispatched to {destination_hospital.name}."
+        ),
         notification_type=Notification.NotificationType.ORDER_DISPATCHED,
         reference_code=transfer.transfer_number,
     )
@@ -723,12 +833,15 @@ def confirm_delivery(
 
     for d_item in DeliveryItem.objects.select_for_update().filter(delivery=locked_delivery):
         if d_item.delivery_item_id not in received_quantities:
-            raise ValidationError(f"Missing received quantity for {d_item.commodity.name} ({d_item.batch.batch_number}).")
+            raise ValidationError(
+                f"Missing received quantity for {d_item.commodity.name} ({d_item.batch.batch_number})."
+            )
 
         rec_qty = int(received_quantities[d_item.delivery_item_id])
         if rec_qty < 0 or rec_qty > d_item.dispatched_quantity:
             raise ValidationError(
-                f"Received quantity ({rec_qty}) for {d_item.commodity.name} must be between 0 and {d_item.dispatched_quantity}."
+                f"Received quantity ({rec_qty}) for {d_item.commodity.name} "
+                f"must be between 0 and {d_item.dispatched_quantity}."
             )
 
         diff = d_item.dispatched_quantity - rec_qty
@@ -808,8 +921,18 @@ def confirm_delivery(
     transfer.save(update_fields=["status", "updated_at"])
 
     if transfer.request:
-        transfer.request.status = BranchRequest.Status.COMPLETED
-        transfer.request.save(update_fields=["status", "updated_at"])
+        req = BranchRequest.objects.select_for_update().get(pk=transfer.request_id)
+        pending_deliveries = Delivery.objects.filter(
+            transfer__request=req,
+            status=Delivery.Status.AWAITING_CONFIRMATION,
+        ).exists()
+        all_items_settled = all(
+            it.dispatched_quantity >= it.approved_quantity
+            for it in BranchRequestItem.objects.filter(request=req)
+        )
+        if not pending_deliveries and all_items_settled:
+            req.status = BranchRequest.Status.COMPLETED
+            req.save(update_fields=["status", "updated_at"])
 
     recipients = [transfer.dispatched_by]
     if transfer.request and transfer.request.reviewed_by:
@@ -820,7 +943,10 @@ def confirm_delivery(
             recipients=recipients,
             hospital=locked_delivery.receiving_hospital,
             title=f"Discrepancy on Delivery {locked_delivery.delivery_reference}",
-            message=f"Confirmed with discrepancy at {locked_delivery.receiving_hospital.name}: {locked_delivery.discrepancy_summary}",
+            message=(
+                f"Confirmed with discrepancy at {locked_delivery.receiving_hospital.name}: "
+                f"{locked_delivery.discrepancy_summary}"
+            ),
             notification_type=Notification.NotificationType.DISCREPANCY_ALERT,
             reference_code=locked_delivery.delivery_reference,
         )
@@ -829,7 +955,10 @@ def confirm_delivery(
             recipients=recipients,
             hospital=locked_delivery.receiving_hospital,
             title=f"Delivery {locked_delivery.delivery_reference} Confirmed",
-            message=f"Delivery {locked_delivery.delivery_reference} confirmed complete at {locked_delivery.receiving_hospital.name}.",
+            message=(
+                f"Delivery {locked_delivery.delivery_reference} confirmed complete at "
+                f"{locked_delivery.receiving_hospital.name}."
+            ),
             notification_type=Notification.NotificationType.DELIVERY_CONFIRMATION,
             reference_code=locked_delivery.delivery_reference,
         )

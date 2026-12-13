@@ -1,6 +1,7 @@
 ﻿from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 
@@ -46,12 +47,25 @@ class Hospital(models.Model):
 
     class Meta:
         db_table = "hospitals"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(facility_type="BRANCH_HOSPITAL", parent_hospital__isnull=False)
+                    | Q(facility_type="MAIN_HOSPITAL", parent_hospital__isnull=True)
+                ),
+                name="chk_hospital_parent_hierarchy",
+            )
+        ]
 
     def clean(self):
         if self.facility_type == self.FacilityType.BRANCH_HOSPITAL and not self.parent_hospital:
             raise ValidationError("A branch hospital must be linked to a main hospital.")
         if self.facility_type == self.FacilityType.MAIN_HOSPITAL and self.parent_hospital:
             raise ValidationError("A main hospital cannot have a parent hospital.")
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name} ({self.hospital_code})"
@@ -181,6 +195,12 @@ class Commodity(models.Model):
 
     class Meta:
         db_table = "commodities"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(minimum_stock_level__gte=0),
+                name="chk_commodity_min_stock_non_neg",
+            )
+        ]
 
     def __str__(self):
         return f"{self.commodity_code} - {self.name}"
@@ -203,6 +223,24 @@ class Inventory(models.Model):
     class Meta:
         db_table = "inventory"
         unique_together = ("hospital", "commodity")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity_on_hand__gte=0),
+                name="chk_inventory_qty_non_neg",
+            ),
+            models.CheckConstraint(
+                condition=Q(reserved_quantity__gte=0),
+                name="chk_inventory_reserved_non_neg",
+            ),
+            models.CheckConstraint(
+                condition=Q(reserved_quantity__lte=models.F("quantity_on_hand")),
+                name="chk_inventory_reserved_lte_on_hand",
+            ),
+            models.CheckConstraint(
+                condition=Q(reorder_level__gte=0),
+                name="chk_inventory_reorder_non_neg",
+            ),
+        ]
 
     @property
     def available_quantity(self):
@@ -242,6 +280,20 @@ class InventoryBatch(models.Model):
     class Meta:
         db_table = "inventory_batches"
         unique_together = ("hospital", "commodity", "batch_number")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity_on_hand__gte=0),
+                name="chk_batch_qty_non_neg",
+            ),
+            models.CheckConstraint(
+                condition=Q(reserved_quantity__gte=0),
+                name="chk_batch_reserved_non_neg",
+            ),
+            models.CheckConstraint(
+                condition=Q(reserved_quantity__lte=models.F("quantity_on_hand")),
+                name="chk_batch_reserved_lte_on_hand",
+            ),
+        ]
 
     @property
     def available_quantity(self):
@@ -303,6 +355,12 @@ class SupplierReceiptItem(models.Model):
 
     class Meta:
         db_table = "supplier_receipt_items"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity_received__gt=0),
+                name="chk_receipt_item_qty_pos",
+            )
+        ]
 
 
 class BranchRequest(models.Model):
@@ -313,6 +371,7 @@ class BranchRequest(models.Model):
         PARTIALLY_APPROVED = "PARTIALLY_APPROVED", "Partially Approved"
         REJECTED = "REJECTED", "Rejected"
         PROCESSING = "PROCESSING", "Processing"
+        PARTIALLY_DISPATCHED = "PARTIALLY_DISPATCHED", "Partially Dispatched"
         DISPATCHED = "DISPATCHED", "Dispatched"
         DELIVERED = "DELIVERED", "Delivered"
         COMPLETED = "COMPLETED", "Completed"
@@ -364,6 +423,7 @@ class BranchRequestItem(models.Model):
         APPROVED = "APPROVED", "Approved"
         PARTIALLY_APPROVED = "PARTIALLY_APPROVED", "Partially Approved"
         REJECTED = "REJECTED", "Rejected"
+        PARTIALLY_DISPATCHED = "PARTIALLY_DISPATCHED", "Partially Dispatched"
         DISPATCHED = "DISPATCHED", "Dispatched"
         RECEIVED = "RECEIVED", "Received"
 
@@ -385,6 +445,24 @@ class BranchRequestItem(models.Model):
     class Meta:
         db_table = "branch_request_items"
         unique_together = ("request", "commodity")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(requested_quantity__gt=0),
+                name="chk_req_item_requested_pos",
+            ),
+            models.CheckConstraint(
+                condition=Q(approved_quantity__gte=0),
+                name="chk_req_item_approved_non_neg",
+            ),
+            models.CheckConstraint(
+                condition=Q(dispatched_quantity__gte=0),
+                name="chk_req_item_dispatched_non_neg",
+            ),
+            models.CheckConstraint(
+                condition=Q(received_quantity__gte=0),
+                name="chk_req_item_received_non_neg",
+            ),
+        ]
 
 
 class StockTransfer(models.Model):
@@ -455,6 +533,12 @@ class StockTransferItem(models.Model):
 
     class Meta:
         db_table = "stock_transfer_items"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity_transferred__gt=0),
+                name="chk_transfer_item_qty_pos",
+            )
+        ]
 
 
 class Delivery(models.Model):
@@ -512,11 +596,25 @@ class DeliveryItem(models.Model):
     batch = models.ForeignKey(InventoryBatch, on_delete=models.RESTRICT, db_column="batch_id")
     dispatched_quantity = models.IntegerField()
     received_quantity = models.IntegerField(default=0)
-    discrepancy_quantity = models.IntegerField(editable=False)
+    discrepancy_quantity = models.IntegerField(default=0, editable=False)
     discrepancy_reason = models.CharField(max_length=255, blank=True, null=True)
 
     class Meta:
         db_table = "delivery_items"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(dispatched_quantity__gt=0),
+                name="chk_delivery_item_dispatched_pos",
+            ),
+            models.CheckConstraint(
+                condition=Q(received_quantity__gte=0),
+                name="chk_delivery_item_received_non_neg",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.discrepancy_quantity = (self.dispatched_quantity or 0) - (self.received_quantity or 0)
+        super().save(*args, **kwargs)
 
 
 class StockMovement(models.Model):
