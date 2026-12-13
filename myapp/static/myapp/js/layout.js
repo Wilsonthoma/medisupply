@@ -7,32 +7,47 @@
   const profileMenu = document.getElementById("msProfileMenu");
   const profileTrigger = document.getElementById("msProfileTrigger");
 
+  const isMobileViewport = () => window.innerWidth < 992;
+
   const setDrawerOpen = (open) => {
     if (!sidebar) return;
-    sidebar.classList.toggle("is-open", open);
+    const shouldOpen = Boolean(open) && isMobileViewport();
+
+    sidebar.classList.toggle("is-open", shouldOpen);
     if (backdrop) {
-      backdrop.classList.toggle("is-open", open);
+      backdrop.classList.toggle("is-open", shouldOpen);
+      backdrop.setAttribute("aria-hidden", String(!shouldOpen));
     }
     if (navToggle) {
-      navToggle.setAttribute("aria-expanded", String(open));
+      navToggle.setAttribute("aria-expanded", String(shouldOpen));
     }
-    document.body.style.overflow = open && window.innerWidth < 992 ? "hidden" : "";
+    document.body.style.overflow = shouldOpen ? "hidden" : "";
   };
+
+  // Ensure initial mobile drawer state is closed on load
+  setDrawerOpen(false);
 
   if (navToggle && sidebar) {
     navToggle.addEventListener("click", (event) => {
+      event.preventDefault();
       event.stopPropagation();
-      const isOpen = !sidebar.classList.contains("is-open");
-      setDrawerOpen(isOpen);
+      const isOpen = sidebar.classList.contains("is-open");
+      setDrawerOpen(!isOpen);
     });
   }
 
   if (closeBtn) {
-    closeBtn.addEventListener("click", () => setDrawerOpen(false));
+    closeBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      setDrawerOpen(false);
+      navToggle?.focus();
+    });
   }
 
   if (backdrop) {
-    backdrop.addEventListener("click", () => setDrawerOpen(false));
+    backdrop.addEventListener("click", () => {
+      setDrawerOpen(false);
+    });
   }
 
   // Expand active sidebar group by default on load
@@ -46,7 +61,8 @@
 
   // Toggle sidebar dropdown groups on click / tap
   document.querySelectorAll(".ms-nav-trigger").forEach((trigger) => {
-    trigger.addEventListener("click", () => {
+    trigger.addEventListener("click", (event) => {
+      event.preventDefault();
       const group = trigger.closest(".ms-nav-group");
       if (!group) return;
       const isOpen = group.classList.toggle("is-open");
@@ -57,7 +73,7 @@
   // Close mobile drawer when tapping a navigation link
   sidebar?.querySelectorAll("a").forEach((link) => {
     link.addEventListener("click", () => {
-      if (window.innerWidth < 992) {
+      if (isMobileViewport()) {
         setDrawerOpen(false);
       }
     });
@@ -93,6 +109,7 @@
     if (event.key === "Escape") {
       if (sidebar?.classList.contains("is-open")) {
         setDrawerOpen(false);
+        navToggle?.focus();
       }
       if (profileMenu?.classList.contains("is-open")) {
         profileMenu.classList.remove("is-open");
@@ -102,7 +119,7 @@
   });
 
   window.addEventListener("resize", () => {
-    if (window.innerWidth >= 992) {
+    if (!isMobileViewport()) {
       setDrawerOpen(false);
     }
   });

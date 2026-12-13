@@ -1,4 +1,29 @@
-/* Sidebar Navigation & Hover Dropdowns */
+/* Mobile Sidebar Header (hidden on desktop, shown inside drawer on mobile) */
+.ms-sidebar-mobile-head {
+  display: none;
+}
+
+.ms-sidebar-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid var(--ms-border);
+  background: transparent;
+  color: var(--ms-slate);
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ms-sidebar-close:hover {
+  background-color: #f1f5f9;
+  color: var(--ms-navy);
+}
+
+/* Sidebar Navigation & Dropdowns */
 .ms-nav {
   padding: 0.75rem 0.65rem;
   display: flex;
@@ -298,6 +323,58 @@
 }
 
 @media (max-width: 991.98px) {
+  .ms-nav-toggle {
+    display: inline-flex;
+  }
+
+  .ms-nav-backdrop {
+    inset: 0;
+    z-index: 1040;
+  }
+
+  .ms-sidebar {
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(272px, 82vw);
+    z-index: 1045;
+    transform: translateX(-100%);
+    transition: transform 0.22s ease;
+    box-shadow: 8px 0 24px rgba(15, 41, 66, 0.18);
+  }
+
+  .ms-sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .ms-sidebar.is-open ~ .ms-main {
+    filter: blur(3.5px);
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .ms-sidebar-mobile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 0.9rem;
+    border-bottom: 1px solid var(--ms-border);
+    background-color: #f8fafc;
+  }
+
+  .ms-sidebar-mobile-title {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ms-navy);
+  }
+
+  .ms-main {
+    margin-left: 0;
+    padding: 1rem;
+  }
+
   .ms-profile-name,
   .ms-profile-caret {
     display: none;
